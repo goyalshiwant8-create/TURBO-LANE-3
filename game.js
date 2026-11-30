@@ -1567,6 +1567,7 @@
     raceActive: false,
     raceElapsed: 0,
     isHost: false,
+    maxPlayers: 5,
     client: null,
     connected: false,
     roomCode: "",
@@ -2318,6 +2319,8 @@
   const mpRosterCard = document.getElementById("mp-roster-card");
   const mpRosterListEl = document.getElementById("mp-roster-list");
   const mpPlayerCountEl = document.getElementById("mp-player-count");
+  const mpPlayerMaxEl = document.getElementById("mp-player-max");
+  const mpSizeButtons = document.querySelectorAll("#mp-size-picker .mp-size-btn");
   const mpStatusEl = document.getElementById("mp-status");
   const btnMpCreate = document.getElementById("btn-mp-create");
   const btnMpCopyLink = document.getElementById("btn-mp-copy-link");
@@ -2349,9 +2352,17 @@
     return preferred % MP_CAR_FLEET.length;
   }
 
+  function syncMpSizeButtons() {
+    mpSizeButtons.forEach((btn) => {
+      const val = Number(btn.dataset.count);
+      btn.classList.toggle("active", val === mp.maxPlayers);
+    });
+    if (mpPlayerMaxEl) mpPlayerMaxEl.textContent = String(mp.maxPlayers);
+  }
+
   function findNextFreeSlot() {
     const used = new Set(Array.from(mp.players.values()).map((p) => p.slot));
-    for (let s = 0; s < MP_MAX_PLAYERS; s++) {
+    for (let s = 0; s < mp.maxPlayers; s++) {
       if (!used.has(s)) return s;
     }
     return -1;
@@ -2386,6 +2397,7 @@
     const list = Array.from(mp.players.values()).sort((a, b) => a.slot - b.slot);
     mpRosterCard.classList.toggle("hidden", list.length === 0);
     mpPlayerCountEl.textContent = String(list.length);
+    syncMpSizeButtons();
     mpRosterListEl.innerHTML = "";
 
     list.forEach((p) => {
@@ -2417,7 +2429,10 @@
 
     if (mp.isHost) {
       btnMpStart.classList.toggle("hidden", list.length < 2);
-      btnMpStart.textContent = `START RACE (${list.length}/${MP_MAX_PLAYERS} PLAYERS)`;
+      const isRoomFull = list.length >= mp.maxPlayers;
+      btnMpStart.textContent = isRoomFull
+        ? `START RACE (${list.length}/${mp.maxPlayers} READY!)`
+        : `START RACE (${list.length}/${mp.maxPlayers} PLAYERS)`;
     } else {
       btnMpStart.classList.add("hidden");
     }
@@ -2439,7 +2454,13 @@
 
     if (mp.roomCode && mp.client && mp.client.connected) {
       if (mp.isHost) {
-        sendMp({ type: "roster", mode: selectedMode, road: selectedRoad, players: serializeMpRoster() });
+        sendMp({
+          type: "roster",
+          mode: selectedMode,
+          road: selectedRoad,
+          maxPlayers: mp.maxPlayers,
+          players: serializeMpRoster(),
+        });
       } else {
         sendMp({ type: "pick_car", carIdx, name: getMyDefaultName(me ? me.slot : 1) });
       }
@@ -2450,6 +2471,7 @@
   function openMultiLobby() {
     screenMenu.classList.add("hidden");
     screenMulti.classList.remove("hidden");
+    syncMpSizeButtons();
     renderMpCarPicker();
     renderMpRoster();
   }
@@ -2549,7 +2571,7 @@
       mp.myCarIdx = me.carIdx;
       mp.connected = true;
       clearMpTimers();
-      setMpStatus(`✅ Connected (${mp.players.size}/${MP_MAX_PLAYERS} racers)! Waiting for Host to start...`);
+      setMpStatus(`✅ Connected (${mp.players.size}/${mp.maxPlayers} racers)! Waiting for Host to start...`);
     }
     renderMpRoster();
   }
@@ -2559,6 +2581,7 @@
       type: "roster",
       mode: selectedMode,
       road: selectedRoad,
+      maxPlayers: mp.maxPlayers,
       players: serializeMpRoster(),
     });
     renderMpRoster();
@@ -2575,13 +2598,13 @@
         broadcastHostRoster();
         return;
       }
-      if (mp.players.size >= MP_MAX_PLAYERS) {
-        sendMp({ type: "room_full", targetId: data.senderId });
+      if (mp.players.size >= mp.maxPlayers) {
+        sendMp({ type: "room_full", targetId: data.senderId, maxPlayers: mp.maxPlayers });
         return;
       }
       const slot = findNextFreeSlot();
       if (slot < 0) {
-        sendMp({ type: "room_full", targetId: data.senderId });
+        sendMp({ type: "room_full", targetId: data.senderId, maxPlayers: mp.maxPlayers });
         return;
       }
       const preferred = typeof data.preferredCar === "number" ? data.preferredCar : slot;
@@ -2601,14 +2624,23 @@
         dist: 0,
       });
       mp.connected = true;
-      setMpStatus(`✅ ${mp.players.size}/${MP_MAX_PLAYERS} racers ready! Friends can still join or click START RACE.`);
+      const roomFull = mp.players.size >= mp.maxPlayers;
+      setMpStatus(
+        roomFull
+          ? `✅ All ${mp.players.size}/${mp.maxPlayers} racers joined! Click START RACE.`
+          : `✅ ${mp.players.size}/${mp.maxPlayers} racers joined! Waiting for more or click START RACE.`
+      );
       broadcastHostRoster();
     } else if (data.type === "room_full" && data.targetId === mp.myId) {
       clearMpTimers();
-      setMpStatus("⚠️ Room is full (5/5 players). Ask a friend to create a new room.");
+      const limit = data.maxPlayers || mp.maxPlayers;
+      setMpStatus(`⚠️ Room is full (${limit}/${limit} players). Ask a friend to create a new room.`);
     } else if (data.type === "roster" && !mp.isHost) {
       if (data.mode) selectedMode = data.mode;
       if (data.road) selectedRoad = data.road;
+      if (typeof data.maxPlayers === "number") {
+        mp.maxPlayers = Math.max(2, Math.min(MP_MAX_PLAYERS, data.maxPlayers));
+      }
       applyRosterFromHost(data.players);
     } else if (data.type === "pick_car" && mp.isHost) {
       const p = mp.players.get(data.senderId);
@@ -2719,7 +2751,8 @@
           return;
         }
         if (mp.isHost) {
-          setMpStatus(`⏳ Room ${mp.roomCode} ready! Share code with up to 4 friends (1/5 connected)...`);
+          const friendsNeeded = Math.max(1, mp.maxPlayers - 1);
+          setMpStatus(`⏳ Room ${mp.roomCode} ready! Share code with ${friendsNeeded} friend${friendsNeeded > 1 ? "s" : ""} (1/${mp.maxPlayers} connected)...`);
         } else {
           setMpStatus(`⏳ Joining room ${mp.roomCode}... (make sure Host keeps tab open)`);
           const helloPayload = () => ({
@@ -2783,7 +2816,7 @@
     mpHostActive.classList.remove("hidden");
     btnMpStart.classList.add("hidden");
     mpRoomCodeEl.textContent = code;
-    setMpStatus("⏳ Creating 5-player room...");
+    setMpStatus(`⏳ Creating ${mp.maxPlayers}-player room...`);
     renderMpRoster();
     connectWssRoom(0);
   }
@@ -2825,6 +2858,31 @@
       }
     });
   }
+
+  mpSizeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const count = Math.max(2, Math.min(MP_MAX_PLAYERS, Number(btn.dataset.count) || 5));
+      if (mp.roomCode && !mp.isHost) {
+        setMpStatus("⚠️ Only the Host can change the player limit.");
+        return;
+      }
+      if (mp.roomCode && mp.isHost && count < mp.players.size) {
+        setMpStatus(`⚠️ ${mp.players.size} players are already in the room! Pick ${mp.players.size} or more.`);
+        return;
+      }
+      mp.maxPlayers = count;
+      syncMpSizeButtons();
+      renderMpRoster();
+      if (mp.roomCode && mp.isHost) {
+        broadcastHostRoster();
+        setMpStatus(
+          mp.players.size >= mp.maxPlayers
+            ? `✅ All ${mp.players.size}/${mp.maxPlayers} racers joined! Click START RACE.`
+            : `⏳ Room ${mp.roomCode} updated to ${mp.maxPlayers} players (${mp.players.size}/${mp.maxPlayers} connected)...`
+        );
+      }
+    });
+  });
 
   document.getElementById("btn-multiplayer").addEventListener("click", openMultiLobby);
   document.getElementById("btn-mp-close").addEventListener("click", closeMultiLobby);

@@ -304,7 +304,14 @@
         </div>
 
         <div class="mp-card">
-          <div class="mp-card-title">Host a Room (1–5 Players)</div>
+          <div class="mp-card-title">How Many Players? (You + Friends)</div>
+          <div id="mp-size-picker" class="mp-size-grid">
+            <button class="mp-size-btn" type="button" data-count="2">2 Players<small>1 Friend</small></button>
+            <button class="mp-size-btn" type="button" data-count="3">3 Players<small>2 Friends</small></button>
+            <button class="mp-size-btn" type="button" data-count="4">4 Players<small>3 Friends</small></button>
+            <button class="mp-size-btn active" type="button" data-count="5">5 Players<small>4 Friends</small></button>
+          </div>
+          <div class="mp-card-title" style="margin-top:8px;">Host a Room</div>
           <div id="mp-host-idle">
             <button id="btn-mp-create" class="primary-btn" type="button">CREATE ROOM</button>
           </div>
@@ -328,7 +335,7 @@
         </div>
 
         <div id="mp-roster-card" class="mp-card hidden">
-          <div class="mp-card-title">Connected Racers (<span id="mp-player-count">1</span>/5)</div>
+          <div class="mp-card-title">Connected Racers (<span id="mp-player-count">1</span>/<span id="mp-player-max">5</span>)</div>
           <div id="mp-roster-list" class="mp-roster-list"></div>
         </div>
 
