@@ -146,6 +146,7 @@
   const calloutEl = document.getElementById("callout");
   const countdownEl = document.getElementById("countdown");
   const extremeVignette = document.getElementById("extreme-vignette");
+  const mpRadarEl = document.getElementById("mp-radar");
   const mpLeaderboardEl = document.getElementById("mp-leaderboard");
 
   const touchControls = document.getElementById("touch-controls");
@@ -1558,10 +1559,10 @@
   const MP_MAX_PLAYERS = 5;
   const MP_GRID_LAYOUT = [
     { lane: 2, zOffset: 0 },
-    { lane: 1, zOffset: -1.2 },
-    { lane: 3, zOffset: -1.2 },
-    { lane: 0, zOffset: -2.4 },
-    { lane: 4, zOffset: -2.4 },
+    { lane: 1, zOffset: 0 },
+    { lane: 3, zOffset: 0 },
+    { lane: 0, zOffset: 0 },
+    { lane: 4, zOffset: 0 },
   ];
 
   // Online Multiplayer (Up to 5 Players via shared MQTT over WebSockets room channel)
@@ -1574,7 +1575,7 @@
     client: null,
     connected: false,
     roomCode: "",
-    myId: `p_${Math.random().toString(36).slice(2, 9)}`,
+    myId: `p_${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 7)}`,
     myName: "",
     myCarIdx: 0,
     players: new Map(),
@@ -1662,6 +1663,36 @@
     } else {
       hudFriendScore.textContent = `🪙 ${coinsCollected}`;
     }
+    renderMpRadar();
+  }
+
+  function renderMpRadar() {
+    if (!mpRadarEl || !mp.active) return;
+    mpRadarEl.innerHTML = "";
+    const lanesWrap = document.createElement("div");
+    lanesWrap.className = "mp-radar-lanes";
+    for (let i = 0; i < LANE_COUNT; i++) {
+      const col = document.createElement("div");
+      col.className = "mp-radar-lane";
+      lanesWrap.appendChild(col);
+    }
+    mpRadarEl.appendChild(lanesWrap);
+
+    mp.players.forEach((p) => {
+      if (!p.alive && !p.finished) return;
+      const car = MP_CAR_FLEET[p.carIdx] || MP_CAR_FLEET[0];
+      const dot = document.createElement("span");
+      dot.className = `mp-radar-dot${p.id === mp.myId ? " me" : ""}`;
+      dot.style.background = car.css;
+      const xVal = p.id === mp.myId ? player.x : p.x;
+      const normX = ((xVal + ROAD_WIDTH / 2) / ROAD_WIDTH) * 100;
+      const dDiff = p.id === mp.myId ? 0 : (p.dist || 0) - distanceMeters;
+      // Clamp +/- 60m relative ahead/behind around middle (62% from top = player line)
+      const pctY = Math.max(12, Math.min(88, 62 - (dDiff / 60) * 44));
+      dot.style.left = `${Math.max(8, Math.min(92, normX))}%`;
+      dot.style.top = `${pctY}%`;
+      mpRadarEl.appendChild(dot);
+    });
   }
 
   function sendMp(payload) {
@@ -1849,6 +1880,7 @@
 
       hudFriendStat.classList.remove("hidden");
       hudFriendScore.textContent = "🪙 0";
+      if (mpRadarEl) mpRadarEl.classList.remove("hidden");
       if (mpLeaderboardEl) mpLeaderboardEl.classList.remove("hidden");
     } else {
       mp.raceActive = false;
@@ -1867,6 +1899,7 @@
 
       hideAllMpMeshes();
       hudFriendStat.classList.add("hidden");
+      if (mpRadarEl) mpRadarEl.classList.add("hidden");
       if (mpLeaderboardEl) mpLeaderboardEl.classList.add("hidden");
     }
 
@@ -1926,6 +1959,7 @@
     mp.raceActive = false;
     hideAllMpMeshes();
     hudFriendStat.classList.add("hidden");
+    if (mpRadarEl) mpRadarEl.classList.add("hidden");
     if (mpLeaderboardEl) mpLeaderboardEl.classList.add("hidden");
     sfx.stopMusic();
     hud.classList.add("hidden");
@@ -2295,6 +2329,7 @@
         type: "start",
         mode: selectedMode,
         road: selectedRoad,
+        maxPlayers: mp.maxPlayers,
         players: serializeMpRoster(),
       });
       startGame(true);
@@ -2661,6 +2696,9 @@
     } else if (data.type === "start") {
       selectedMode = data.mode || selectedMode;
       selectedRoad = data.road || selectedRoad;
+      if (typeof data.maxPlayers === "number") {
+        mp.maxPlayers = Math.max(2, Math.min(MP_MAX_PLAYERS, data.maxPlayers));
+      }
       if (Array.isArray(data.players)) applyRosterFromHost(data.players);
       updateMenuUI();
       startGame(true);
@@ -2673,8 +2711,33 @@
         elapsedTime = data.clock;
       }
     } else if (data.type === "state") {
-      const p = mp.players.get(data.senderId);
-      if (!p) return;
+      let p = mp.players.get(data.senderId);
+      if (!p) {
+        if (!mp.active || mp.players.size >= mp.maxPlayers) return;
+        const slot = typeof data.s === "number" ? data.s : findNextFreeSlot();
+        if (slot < 0) return;
+        p = {
+          id: data.senderId,
+          name: data.n || `Player ${slot + 1}`,
+          slot,
+          carIdx: typeof data.c === "number" ? data.c : slot % MP_CAR_FLEET.length,
+          isHost: slot === 0,
+          alive: data.alive !== false,
+          finished: false,
+          coins: 0,
+          score: 0,
+          dist: 0,
+          targetDist: 0,
+          lane: typeof data.lane === "number" ? data.lane : 0,
+          x: typeof data.x === "number" ? data.x : 0,
+          targetX: typeof data.x === "number" ? data.x : 0,
+          tilt: 0,
+        };
+        mp.players.set(data.senderId, p);
+      } else {
+        if (data.n) p.name = String(data.n).slice(0, 12);
+        if (typeof data.c === "number") p.carIdx = data.c;
+      }
       if (typeof data.lane === "number") p.lane = data.lane;
       p.targetX = typeof data.x === "number" ? data.x : getLaneCenterX(p.lane || 0);
       if (typeof data.dist === "number") p.targetDist = data.dist;
@@ -2903,6 +2966,7 @@
       type: "start",
       mode: selectedMode,
       road: selectedRoad,
+      maxPlayers: mp.maxPlayers,
       players: serializeMpRoster(),
     });
     startGame(true);
@@ -3380,7 +3444,7 @@
 
     // Dynamic 3D chase camera (Extreme Hard adds wider hyper-FOV, banking roll & speed rumble)
     const isExtreme = selectedMode === "extreme";
-    const baseFov = (window.innerWidth < 520 ? 74 : 64) + (isExtreme ? 5 : 0);
+    const baseFov = (window.innerWidth < 520 ? 78 : 66) + (isExtreme ? 5 : 0);
     const targetFov = player.boosting ? baseFov + (isExtreme ? 10 : 7) : player.braking ? baseFov - 5 : baseFov;
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
     camera.updateProjectionMatrix();
@@ -3388,7 +3452,7 @@
     const extremeRumble = isExtreme && speed > 620 ? Math.min(0.06, ((speed - 620) / 500) * 0.05) : 0;
     const shakeX = (shakeTime > 0 ? (Math.random() - 0.5) * shakeTime * 1.4 : 0) + (Math.random() - 0.5) * extremeRumble;
     const shakeY = (shakeTime > 0 ? (Math.random() - 0.5) * shakeTime * 1.4 : 0) + (Math.random() - 0.5) * extremeRumble;
-    camera.position.set(player.x * 0.62 + shakeX, 5.3 + shakeY, isExtreme ? 9.8 : 10.4);
+    camera.position.set(player.x * 0.62 + shakeX, 5.7 + shakeY, isExtreme ? 11.4 : 12.2);
     camera.lookAt(player.x * 0.78, 1.0, -18);
     if (isExtreme) {
       camera.rotation.z += -player.tilt * 0.22;
@@ -3569,6 +3633,9 @@
         }
         sendMp({
           type: "state",
+          n: me ? me.name : undefined,
+          s: me ? me.slot : undefined,
+          c: me ? me.carIdx : undefined,
           lane: player.lane,
           x: player.x,
           tilt: player.tilt,
@@ -3596,7 +3663,7 @@
         p.dist += ((p.targetDist ?? p.dist) - p.dist) * Math.min(1, dt * 12);
         const pGrid = MP_GRID_LAYOUT[(p.slot || 0) % MP_GRID_LAYOUT.length];
         const relZ = (distanceMeters - p.dist) * 1.1 + (pGrid.zOffset - myGrid.zOffset);
-        if (relZ > 11 || relZ < -150) {
+        if (relZ > 10.5 || relZ < -160) {
           rMesh.visible = false;
           return;
         }
