@@ -117,10 +117,12 @@
     { kind: "apex", w: 2.0, len: 4.25, h: 1.0, speedFactor: 0.45, colors: [0x4b5563, 0x0369a1, 0x854d0e, 0xe2e8f0] },
   ];
 
-  // 3D Road Dimensions
-  const LANE_WIDTH = 3.4;
-  const LANE_CENTERS = [-LANE_WIDTH, 0, LANE_WIDTH];
-  const ROAD_WIDTH = LANE_WIDTH * 3 + 0.8;
+  // 3D 6-Lane Highway Dimensions
+  const LANE_COUNT = 6;
+  const LANE_WIDTH = 3.2;
+  const LANE_CENTERS = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((m) => m * LANE_WIDTH);
+  const ALL_LANES = [0, 1, 2, 3, 4, 5];
+  const ROAD_WIDTH = LANE_WIDTH * LANE_COUNT + 0.8;
   const SPEED_TO_3D = 0.085;
   const SPAWN_Z = -135;
   const DESPAWN_Z = 18;
@@ -463,13 +465,13 @@
   scene.add(groundMesh);
 
   const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x262b33, map: terrainTex, roughness: 0.92, metalness: 0.04 });
-  const shoulderMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 2.8, 240), shoulderMat);
+  const shoulderMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 3.2, 240), shoulderMat);
   shoulderMesh.rotation.x = -Math.PI / 2;
   shoulderMesh.position.set(0, -0.02, -75);
   shoulderMesh.receiveShadow = true;
   scene.add(shoulderMesh);
 
-  // Procedural Asphalt Grain Texture with Subtle Tire Tracks
+  // Procedural Asphalt Grain Texture with Subtle Tire Tracks (repeated 2x across 6 lanes)
   function createAsphaltTexture() {
     const texCanvas = document.createElement("canvas");
     texCanvas.width = 256;
@@ -477,7 +479,7 @@
     const tctx = texCanvas.getContext("2d");
     tctx.fillStyle = "#e0e0e0";
     tctx.fillRect(0, 0, 256, 256);
-    // Subtle dark tire-wear lanes in each of the 3 lanes
+    // Subtle dark tire-wear lanes across 3 segments (repeated twice for 6 lanes)
     tctx.fillStyle = "rgba(0, 0, 0, 0.14)";
     [42, 128, 214].forEach((cx) => {
       tctx.fillRect(cx - 18, 0, 10, 256);
@@ -493,7 +495,7 @@
     const tex = new THREE.CanvasTexture(texCanvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 22);
+    tex.repeat.set(2, 22);
     return tex;
   }
 
@@ -525,20 +527,21 @@
   railR.position.x = ROAD_WIDTH / 2 + 1.15;
   scene.add(railL, railR);
 
-  // Scrolling Lane Dashes
+  // Scrolling 6-Lane Dashes (5 inner dividers)
   const laneDashMat = new THREE.MeshBasicMaterial({ color: 0xff3d71 });
   const dashGeo = new THREE.BoxGeometry(0.16, 0.03, 3.6);
   const laneDashes = [];
+  const LANE_DIVIDER_XS = [-2, -1, 0, 1, 2].map((m) => m * LANE_WIDTH);
   const DASH_STEP = 8.5;
   const DASH_COUNT = 26;
   for (let i = 0; i < DASH_COUNT; i++) {
     const z = 20 - i * DASH_STEP;
-    const d1 = new THREE.Mesh(dashGeo, laneDashMat);
-    d1.position.set(-LANE_WIDTH / 2, 0.02, z);
-    const d2 = new THREE.Mesh(dashGeo, laneDashMat);
-    d2.position.set(LANE_WIDTH / 2, 0.02, z);
-    scene.add(d1, d2);
-    laneDashes.push(d1, d2);
+    for (const dx of LANE_DIVIDER_XS) {
+      const d = new THREE.Mesh(dashGeo, laneDashMat);
+      d.position.set(dx, 0.02, z);
+      scene.add(d);
+      laneDashes.push(d);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -807,21 +810,21 @@
   const pillarR = pillarL.clone();
   pillarR.position.x = ROAD_WIDTH / 2 + 0.3;
   finishArch.add(pillarL, pillarR);
-  for (let c = 0; c < 12; c++) {
+  for (let c = 0; c < 20; c++) {
     const sqColor = c % 2 === 0 ? 0xffffff : 0x0f172a;
     const sq = new THREE.Mesh(
-      new THREE.BoxGeometry((ROAD_WIDTH + 0.8) / 12, 0.9, 0.35),
+      new THREE.BoxGeometry((ROAD_WIDTH + 0.8) / 20, 0.9, 0.35),
       new THREE.MeshBasicMaterial({ color: sqColor })
     );
-    sq.position.set(-ROAD_WIDTH / 2 - 0.4 + ((c + 0.5) * (ROAD_WIDTH + 0.8)) / 12, 4.9, 0);
+    sq.position.set(-ROAD_WIDTH / 2 - 0.4 + ((c + 0.5) * (ROAD_WIDTH + 0.8)) / 20, 4.9, 0);
     finishArch.add(sq);
 
     const floorSq = new THREE.Mesh(
-      new THREE.PlaneGeometry(ROAD_WIDTH / 12, 1.4),
+      new THREE.PlaneGeometry(ROAD_WIDTH / 20, 1.4),
       new THREE.MeshBasicMaterial({ color: sqColor })
     );
     floorSq.rotation.x = -Math.PI / 2;
-    floorSq.position.set(-ROAD_WIDTH / 2 + ((c + 0.5) * ROAD_WIDTH) / 12, 0.03, 0);
+    floorSq.position.set(-ROAD_WIDTH / 2 + ((c + 0.5) * ROAD_WIDTH) / 20, 0.03, 0);
     finishArch.add(floorSq);
   }
   finishArch.visible = false;
@@ -998,27 +1001,27 @@
     const concreteMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.35 });
 
-    // Support pillars outside road
-    [-7.6, 7.6].forEach((px) => {
+    // Support pillars outside 6-lane highway
+    [-ROAD_WIDTH / 2 - 2.2, ROAD_WIDTH / 2 + 2.2].forEach((px) => {
       const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 7.2, 1.8), concreteMat);
       pillar.position.set(px, 3.6, 0);
       pillar.castShadow = true;
       br.add(pillar);
     });
 
-    // Overhead bridge deck (high above highway so cars pass cleanly underneath)
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(46, 0.75, 3.4), concreteMat);
+    // Overhead bridge deck (high above 6-lane highway so cars pass cleanly underneath)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(60, 0.75, 3.4), concreteMat);
     deck.position.set(0, 7.2, 0);
     deck.castShadow = true;
     br.add(deck);
 
     // Steel side trusses + OHE (Overhead Electric) Catenary Masts & Wire
     [-1.5, 1.5].forEach((rz) => {
-      const truss = new THREE.Mesh(new THREE.BoxGeometry(46, 0.5, 0.18), steelMat);
+      const truss = new THREE.Mesh(new THREE.BoxGeometry(60, 0.5, 0.18), steelMat);
       truss.position.set(0, 8.1, rz);
       br.add(truss);
     });
-    for (let mx = -18; mx <= 18; mx += 12) {
+    for (let mx = -24; mx <= 24; mx += 12) {
       const mast = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.0, 0.16), steelMat);
       mast.position.set(mx, 9.0, -1.55);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.7), steelMat);
@@ -1026,7 +1029,7 @@
       br.add(mast, arm);
     }
     const oheWire = new THREE.Mesh(
-      new THREE.BoxGeometry(46, 0.04, 0.04),
+      new THREE.BoxGeometry(60, 0.04, 0.04),
       new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
     );
     oheWire.position.set(0, 10.05, 0);
@@ -1186,23 +1189,23 @@
   function createHighwayGantry() {
     const g = new THREE.Group();
     const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.35 });
-    [-6.4, 6.4].forEach((px) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.4, 0.32), steelMat);
-      post.position.set(px, 3.2, 0);
+    [-ROAD_WIDTH / 2 - 1.4, ROAD_WIDTH / 2 + 1.4].forEach((px) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6.6, 0.35), steelMat);
+      post.position.set(px, 3.3, 0);
       g.add(post);
     });
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.36, 0.36), steelMat);
-    beam.position.set(0, 6.2, 0);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 3.6, 0.38, 0.38), steelMat);
+    beam.position.set(0, 6.4, 0);
     g.add(beam);
 
-    // Green Highway Directional Boards
+    // Green Highway Directional Boards across 6-lane span
     const boardMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.5 });
     const borderMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    [-2.8, 2.8].forEach((bx) => {
-      const board = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.5, 0.14), boardMat);
-      board.position.set(bx, 6.2, 0.14);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 0.16), borderMat);
-      stripe.position.set(bx, 6.55, 0.16);
+    [-4.8, 4.8].forEach((bx) => {
+      const board = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.6, 0.14), boardMat);
+      board.position.set(bx, 6.4, 0.14);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.18, 0.16), borderMat);
+      stripe.position.set(bx, 6.75, 0.16);
       g.add(board, stripe);
     });
     return g;
@@ -1228,17 +1231,17 @@
     const nightMode = roadId === "neon";
     const desertMode = roadId === "desert";
 
-    // Roadside Buildings + Nature Clusters with dynamic variety
+    // Roadside Buildings + Nature Clusters outside 6-lane highway
     for (let i = 0; i < 12; i++) {
       const z = 12 - i * 16;
       [-1, 1].forEach((side, sIdx) => {
         const bldg = createBuildingMesh(nightMode, desertMode, i + sIdx);
-        bldg.position.set(side * (13.5 + (i % 2) * 3.5), 0, z);
+        bldg.position.set(side * (ROAD_WIDTH / 2 + 8.5 + (i % 2) * 3.5), 0, z);
         worldGroup.add(bldg);
         worldLoopers.push({ obj: bldg, span: 12 * 16, kind: "building", side });
 
         const nat = createNatureCluster(roadId, i + sIdx);
-        nat.position.set(side * (9.5 + (i % 3) * 1.4), 0, z - 8);
+        nat.position.set(side * (ROAD_WIDTH / 2 + 3.8 + (i % 3) * 1.4), 0, z - 8);
         worldGroup.add(nat);
         worldLoopers.push({ obj: nat, span: 12 * 16, kind: "nature", side });
       });
@@ -1258,7 +1261,7 @@
 
     // Roadside Airport Terminal + Runway + Control Tower
     const airport = createAirportLandmark(nightMode);
-    airport.position.set(-22, 0, -145);
+    airport.position.set(-(ROAD_WIDTH / 2 + 18), 0, -145);
     worldGroup.add(airport);
     worldLoopers.push({ obj: airport, span: 235, kind: "airport" });
 
@@ -1303,20 +1306,20 @@
           // Hide buildings during open countryside stretches; vary height/width/offset in city zones
           item.obj.visible = !inOpenCountryside || Math.random() < 0.25;
           item.obj.scale.set(0.8 + Math.random() * 0.55, 0.65 + Math.random() * 0.9, 0.8 + Math.random() * 0.55);
-          item.obj.position.x = item.side * (13 + Math.random() * 6.5);
+          item.obj.position.x = item.side * (ROAD_WIDTH / 2 + 8.0 + Math.random() * 6.5);
         } else if (item.kind === "nature") {
           item.obj.rotation.y = Math.random() * Math.PI * 2;
           const s = 0.75 + Math.random() * 0.65;
           item.obj.scale.set(s, s, s);
-          item.obj.position.x = item.side * (8.8 + Math.random() * 4.5);
+          item.obj.position.x = item.side * (ROAD_WIDTH / 2 + 3.2 + Math.random() * 4.5);
         } else if (item.kind === "bridge" && movingTrain) {
           // Alternate Indian Express Train direction & start position on each bridge crossing
           trainDir = Math.random() < 0.5 ? 1 : -1;
           movingTrain.rotation.y = trainDir === 1 ? 0 : Math.PI;
-          movingTrain.position.x = trainDir === 1 ? -28 : 28;
+          movingTrain.position.x = trainDir === 1 ? -32 : 32;
         } else if (item.kind === "airport") {
           const apSide = Math.random() < 0.5 ? -1 : 1;
-          item.obj.position.x = apSide * 22;
+          item.obj.position.x = apSide * (ROAD_WIDTH / 2 + 18);
           item.obj.rotation.y = apSide === -1 ? 0 : Math.PI;
         }
       }
@@ -1500,10 +1503,10 @@
   const speedStreaks = [];
   const streakGeo = new THREE.BoxGeometry(0.035, 0.035, 4.2);
   const streakMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.16 });
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 24; i++) {
     const s = new THREE.Mesh(streakGeo, streakMat);
     const side = i % 2 === 0 ? -1 : 1;
-    s.position.set(side * (2.2 + Math.random() * 6.5), 0.7 + Math.random() * 3.8, 10 - Math.random() * 90);
+    s.position.set(side * (2.6 + Math.random() * (ROAD_WIDTH / 2 + 1.5)), 0.7 + Math.random() * 3.8, 10 - Math.random() * 90);
     scene.add(s);
     speedStreaks.push({ mesh: s, phase: Math.random() * Math.PI * 2, baseX: s.position.x, baseY: s.position.y });
   }
@@ -1554,11 +1557,11 @@
   const MP_MAX_SECONDS = 240; // 4:00 max multiplayer match length
   const MP_MAX_PLAYERS = 5;
   const MP_GRID_LAYOUT = [
-    { lane: 1, zOffset: 0 },
-    { lane: 0, zOffset: -1.8 },
-    { lane: 2, zOffset: -1.8 },
-    { lane: 0, zOffset: -6.8 },
-    { lane: 2, zOffset: -6.8 },
+    { lane: 2, zOffset: 0 },
+    { lane: 1, zOffset: -1.2 },
+    { lane: 3, zOffset: -1.2 },
+    { lane: 0, zOffset: -2.4 },
+    { lane: 4, zOffset: -2.4 },
   ];
 
   // Online Multiplayer (Up to 5 Players via shared MQTT over WebSockets room channel)
@@ -1700,8 +1703,8 @@
     const h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Slightly wider FOV on narrow portrait mobile screens so all 3 lanes stay clear
-    camera.fov = w < 520 ? 72 : 60;
+    // Slightly wider FOV on narrow portrait mobile screens so the 6-lane highway stays clear
+    camera.fov = w < 520 ? 74 : 64;
     camera.updateProjectionMatrix();
   }
 
@@ -1849,7 +1852,7 @@
       if (mpLeaderboardEl) mpLeaderboardEl.classList.remove("hidden");
     } else {
       mp.raceActive = false;
-      player.lane = 1;
+      player.lane = 2;
       player.x = getLaneCenterX(player.lane);
       player.tilt = 0;
       player.boosting = false;
@@ -2124,7 +2127,7 @@
   // ---------------------------------------------------------------------------
   function steer(dir) {
     if (state !== "playing") return;
-    const nextLane = Math.max(0, Math.min(2, player.lane + dir));
+    const nextLane = Math.max(0, Math.min(LANE_COUNT - 1, player.lane + dir));
     if (nextLane !== player.lane) {
       player.lane = nextLane;
       player.tilt = -dir * 0.16;
@@ -3098,7 +3101,7 @@
   // ---------------------------------------------------------------------------
   function spawnTraffic() {
     const mode = MODES[selectedMode];
-    const lanes = [0, 1, 2];
+    const lanes = ALL_LANES;
     const minSameLaneGap = 28;
     const minOvertakeGap = 26;
 
@@ -3110,22 +3113,27 @@
     const occupiedInWindow = lanes.filter((l) =>
       traffic.some((c) => (c.lane === l || c.targetLane === l) && c.z < SPAWN_Z + minOvertakeGap)
     );
-    if (occupiedInWindow.length >= 2) return;
+    if (occupiedInWindow.length >= LANE_COUNT - 2) return;
 
-    // Never pick a lane that would close the last open lane in the overtake window
+    // Always leave at least 2 open overtake lanes across the 6-lane highway
     const safeLanes = clearLanes.filter((candidateLane) => {
       const wouldBeOccupied = new Set(occupiedInWindow);
       wouldBeOccupied.add(candidateLane);
-      return wouldBeOccupied.size <= 2;
+      return wouldBeOccupied.size <= LANE_COUNT - 2;
     });
     if (safeLanes.length === 0) return;
 
     const firstLane = safeLanes[Math.floor(Math.random() * safeLanes.length)];
     const chosen = [firstLane];
 
-    if (safeLanes.length >= 2 && occupiedInWindow.length === 0 && Math.random() < mode.doubleSpawnChance) {
-      const remaining = safeLanes.filter((l) => l !== firstLane);
-      chosen.push(remaining[Math.floor(Math.random() * remaining.length)]);
+    const maxExtra = Math.min(2, LANE_COUNT - 2 - occupiedInWindow.length - 1);
+    for (let extra = 0; extra < maxExtra; extra++) {
+      if (Math.random() < mode.doubleSpawnChance) {
+        const remaining = safeLanes.filter((l) => !chosen.includes(l));
+        if (remaining.length > 0) {
+          chosen.push(remaining[Math.floor(Math.random() * remaining.length)]);
+        }
+      }
     }
 
     const spawnedItems = [];
@@ -3174,16 +3182,20 @@
     coinTimer -= dt;
     if (coinTimer <= 0) {
       coinTimer = 0.72 + Math.random() * 0.45;
-      const laneIdx = Math.floor(Math.random() * 3);
+      const laneIdx = Math.floor(Math.random() * LANE_COUNT);
       sendMp({ type: "coin", lane: laneIdx });
     }
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
-      const lanes = [0, 1, 2];
-      const first = lanes[Math.floor(Math.random() * 3)];
+      const lanes = ALL_LANES;
+      const first = lanes[Math.floor(Math.random() * LANE_COUNT)];
       const chosen = [first];
       if (Math.random() < mode.doubleSpawnChance) {
-        const rest = lanes.filter((l) => l !== first);
+        const rest = lanes.filter((l) => !chosen.includes(l));
+        chosen.push(rest[Math.floor(Math.random() * rest.length)]);
+      }
+      if (Math.random() < mode.doubleSpawnChance * 0.75) {
+        const rest = lanes.filter((l) => !chosen.includes(l));
         chosen.push(rest[Math.floor(Math.random() * rest.length)]);
       }
       const items = chosen.map((laneIdx) => {
@@ -3285,12 +3297,17 @@
         }
       }
 
-      // AI auto-dodge for demo player car
+      // AI auto-dodge for demo player car across 6 lanes
       const blockedAhead = traffic.some(
         (c) => c.targetLane === player.lane && c.z > -38 && c.z < 5
       );
       if (blockedAhead) {
-        const safeDemoLane = [0, 1, 2].find(
+        const demoCandidates = [
+          player.lane - 1,
+          player.lane + 1,
+          ...ALL_LANES,
+        ].filter((l, idx, arr) => l >= 0 && l < LANE_COUNT && arr.indexOf(l) === idx);
+        const safeDemoLane = demoCandidates.find(
           (l) => !traffic.some((c) => c.targetLane === l && c.z > -40 && c.z < 6)
         );
         if (safeDemoLane !== undefined && safeDemoLane !== player.lane) {
@@ -3308,8 +3325,8 @@
         for (const w of playerMesh.userData.wheels) w.rotation.x -= demoSpeed3D * dt * 1.5;
       }
 
-      camera.position.set(player.x * 0.35 + Math.sin(demoTime * 0.6) * 0.8, 4.7, 9.2);
-      camera.lookAt(player.x * 0.5, 1.1, -18);
+      camera.position.set(player.x * 0.55 + Math.sin(demoTime * 0.6) * 0.8, 5.4, 10.6);
+      camera.lookAt(player.x * 0.72, 1.0, -18);
       return;
     }
 
@@ -3363,7 +3380,7 @@
 
     // Dynamic 3D chase camera (Extreme Hard adds wider hyper-FOV, banking roll & speed rumble)
     const isExtreme = selectedMode === "extreme";
-    const baseFov = (window.innerWidth < 520 ? 72 : 60) + (isExtreme ? 5 : 0);
+    const baseFov = (window.innerWidth < 520 ? 74 : 64) + (isExtreme ? 5 : 0);
     const targetFov = player.boosting ? baseFov + (isExtreme ? 10 : 7) : player.braking ? baseFov - 5 : baseFov;
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
     camera.updateProjectionMatrix();
@@ -3371,8 +3388,8 @@
     const extremeRumble = isExtreme && speed > 620 ? Math.min(0.06, ((speed - 620) / 500) * 0.05) : 0;
     const shakeX = (shakeTime > 0 ? (Math.random() - 0.5) * shakeTime * 1.4 : 0) + (Math.random() - 0.5) * extremeRumble;
     const shakeY = (shakeTime > 0 ? (Math.random() - 0.5) * shakeTime * 1.4 : 0) + (Math.random() - 0.5) * extremeRumble;
-    camera.position.set(player.x * 0.45 + shakeX, 4.7 + shakeY, isExtreme ? 8.5 : 9.0);
-    camera.lookAt(player.x * 0.65, 1.1, -18);
+    camera.position.set(player.x * 0.62 + shakeX, 5.3 + shakeY, isExtreme ? 9.8 : 10.4);
+    camera.lookAt(player.x * 0.78, 1.0, -18);
     if (isExtreme) {
       camera.rotation.z += -player.tilt * 0.22;
     }
@@ -3468,7 +3485,7 @@
       coinTimer -= dt;
       if (coinTimer <= 0) {
         coinTimer = mp.active ? 0.72 + Math.random() * 0.45 : 1.1 + Math.random() * 0.75;
-        const openCoinLanes = [0, 1, 2].filter(
+        const openCoinLanes = ALL_LANES.filter(
           (l) => !traffic.some((c) => (c.lane === l || c.targetLane === l) && c.z < SPAWN_Z + 18)
         );
         if (openCoinLanes.length > 0) {
@@ -3648,15 +3665,18 @@
       // Occasional lane change in Hard / Extreme Hard (only while moving)
       if (speed > 80 && car.canLaneChange && !car.changedLane && car.z > -95 && car.z < -45) {
         car.changedLane = true;
-        const candidates = [car.lane - 1, car.lane + 1].filter((l) => l >= 0 && l <= 2);
+        const candidates = [car.lane - 1, car.lane + 1].filter((l) => l >= 0 && l < LANE_COUNT);
         const safeTarget = candidates.find((targetL) => {
           const targetClear = !traffic.some(
             (other) => other !== car && other.targetLane === targetL && Math.abs(other.z - car.z) < minLaneChangeGap
           );
           if (!targetClear) return false;
-          const thirdLane = [0, 1, 2].find((l) => l !== car.lane && l !== targetL);
-          return !traffic.some(
-            (other) => other !== car && other.targetLane === thirdLane && Math.abs(other.z - car.z) < minOvertakeCorridor
+          const otherLanes = ALL_LANES.filter((l) => l !== car.lane && l !== targetL);
+          return otherLanes.some(
+            (openL) =>
+              !traffic.some(
+                (other) => other !== car && other.targetLane === openL && Math.abs(other.z - car.z) < minOvertakeCorridor
+              )
           );
         });
         if (safeTarget !== undefined) {
