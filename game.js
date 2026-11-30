@@ -144,6 +144,7 @@
   const calloutEl = document.getElementById("callout");
   const countdownEl = document.getElementById("countdown");
   const extremeVignette = document.getElementById("extreme-vignette");
+  const mpLeaderboardEl = document.getElementById("mp-leaderboard");
 
   const touchControls = document.getElementById("touch-controls");
   const touchLeft = document.getElementById("touch-left");
@@ -710,13 +711,93 @@
   }
 
   const bodyPaintDefault = 0x1d4ed8;
-  // Player 3D Mesh & Friend 3D Mesh (for Online Multiplayer)
+  // 5 Distinct Selectable Supercars for 5-Player Online Multiplayer
+  const MP_CAR_FLEET = [
+    { id: 0, name: "Sapphire", kind: "hypercar", color: 0x1d4ed8, css: "#3b82f6" },
+    { id: 1, name: "Rosso Red", kind: "gt", color: 0xb91c1c, css: "#ef4444" },
+    { id: 2, name: "Emerald", kind: "spider", color: 0x15803d, css: "#22c55e" },
+    { id: 3, name: "Solar Gold", kind: "prototype", color: 0xd97706, css: "#fbbf24" },
+    { id: 4, name: "Violet", kind: "apex", color: 0x7c3aed, css: "#a855f7" },
+  ];
+
+  // Player 3D Mesh & Remote Multiplayer Fleet Meshes (up to 4 remote friends)
   const playerMesh = createVehicleMesh("sports", bodyPaintDefault, true);
   scene.add(playerMesh);
 
-  const friendMesh = createVehicleMesh("sports", 0xb91c1c, true);
-  friendMesh.visible = false;
-  scene.add(friendMesh);
+  const mpMeshes = new Map();
+
+  function createNameSprite(labelText, cssColor) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+
+    ctx.fillStyle = "rgba(8, 13, 28, 0.86)";
+    ctx.strokeStyle = cssColor || "#00e5ff";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(12, 8, 232, 48, 14);
+    } else {
+      ctx.rect(12, 8, 232, 48);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 26px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(labelText || "RACER").slice(0, 12), 128, 33);
+
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(0, 2.08, 0);
+    sprite.scale.set(3.2, 0.8, 1);
+    return sprite;
+  }
+
+  function getOrCreateMpMesh(playerInfo) {
+    const carIdx = Math.max(0, Math.min(MP_CAR_FLEET.length - 1, playerInfo.carIdx || 0));
+    const carSpec = MP_CAR_FLEET[carIdx];
+    let mesh = mpMeshes.get(playerInfo.id);
+    if (!mesh) {
+      mesh = createVehicleMesh("sports", carSpec.color, true);
+      const labelSprite = createNameSprite(playerInfo.name, carSpec.css);
+      mesh.add(labelSprite);
+      mesh.userData.labelSprite = labelSprite;
+      mesh.userData.labelKey = `${carIdx}|${playerInfo.name}`;
+      mesh.visible = false;
+      scene.add(mesh);
+      mpMeshes.set(playerInfo.id, mesh);
+    } else {
+      if (mesh.userData && mesh.userData.bodyMat) {
+        mesh.userData.bodyMat.color.setHex(carSpec.color);
+      }
+      const nextKey = `${carIdx}|${playerInfo.name}`;
+      if (mesh.userData.labelKey !== nextKey) {
+        if (mesh.userData.labelSprite) {
+          mesh.remove(mesh.userData.labelSprite);
+          if (mesh.userData.labelSprite.material && mesh.userData.labelSprite.material.map) {
+            mesh.userData.labelSprite.material.map.dispose();
+          }
+        }
+        const labelSprite = createNameSprite(playerInfo.name, carSpec.css);
+        mesh.add(labelSprite);
+        mesh.userData.labelSprite = labelSprite;
+        mesh.userData.labelKey = nextKey;
+      }
+    }
+    return mesh;
+  }
+
+  function hideAllMpMeshes() {
+    mpMeshes.forEach((mesh) => {
+      mesh.visible = false;
+    });
+  }
 
   // 3D Checkered Finish Line Arch (visible near 1000m in Multiplayer)
   const finishArch = new THREE.Group();
@@ -1471,33 +1552,121 @@
 
   const MP_FINISH_METERS = 10000;
   const MP_MAX_SECONDS = 240; // 4:00 max multiplayer match length
+  const MP_MAX_PLAYERS = 5;
+  const MP_GRID_LAYOUT = [
+    { lane: 1, zOffset: 0 },
+    { lane: 0, zOffset: -1.8 },
+    { lane: 2, zOffset: -1.8 },
+    { lane: 0, zOffset: -6.8 },
+    { lane: 2, zOffset: -6.8 },
+  ];
 
-  // Online Multiplayer (WSS Pub/Sub via MQTT over WebSockets — works across all mobile/WiFi networks)
+  // Online Multiplayer (Up to 5 Players via shared MQTT over WebSockets room channel)
   const mp = {
     active: false,
+    raceActive: false,
+    raceElapsed: 0,
     isHost: false,
     client: null,
     connected: false,
     roomCode: "",
+    myId: `p_${Math.random().toString(36).slice(2, 9)}`,
+    myName: "",
+    myCarIdx: 0,
+    players: new Map(),
     syncTimer: 0,
     joinRetryTimer: null,
     joinTimeoutTimer: null,
+    rematchRequesters: new Set(),
     resultReason: "",
-    friend: {
-      x: 0,
-      targetX: 0,
-      tilt: 0,
-      score: 0,
-      coins: 0,
-      alive: true,
-    },
   };
+
+  function getMyDefaultName(slot = 0) {
+    const typed = mp.myName.trim();
+    if (typed) return typed.slice(0, 12);
+    return slot === 0 ? "Host (P1)" : `Player ${slot + 1}`;
+  }
+
+  function serializeMpRoster() {
+    return Array.from(mp.players.values())
+      .sort((a, b) => a.slot - b.slot)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        slot: p.slot,
+        carIdx: p.carIdx,
+        isHost: p.isHost,
+        alive: p.alive !== false,
+        finished: Boolean(p.finished),
+        coins: p.coins || 0,
+        score: p.score || 0,
+        dist: p.dist || 0,
+      }));
+  }
+
+  function getMpStandings() {
+    return Array.from(mp.players.values()).sort((a, b) => {
+      const aOk = a.alive || a.finished ? 1 : 0;
+      const bOk = b.alive || b.finished ? 1 : 0;
+      if (aOk !== bOk) return bOk - aOk;
+      if ((b.coins || 0) !== (a.coins || 0)) return (b.coins || 0) - (a.coins || 0);
+      if (Math.floor(b.score || 0) !== Math.floor(a.score || 0)) {
+        return Math.floor(b.score || 0) - Math.floor(a.score || 0);
+      }
+      if ((b.dist || 0) !== (a.dist || 0)) return (b.dist || 0) - (a.dist || 0);
+      return a.slot - b.slot;
+    });
+  }
+
+  function renderMpLeaderboard() {
+    if (!mpLeaderboardEl || !mp.active) return;
+    const me = mp.players.get(mp.myId);
+    if (me) {
+      me.coins = coinsCollected;
+      me.score = Math.floor(score);
+      me.dist = distanceMeters;
+      me.lane = player.lane;
+      me.x = player.x;
+    }
+    const list = getMpStandings();
+    mpLeaderboardEl.innerHTML = "";
+    list.forEach((p, idx) => {
+      const car = MP_CAR_FLEET[p.carIdx] || MP_CAR_FLEET[0];
+      const row = document.createElement("div");
+      row.className = `mp-lb-row${p.id === mp.myId ? " me" : ""}${!p.alive && !p.finished ? " crashed" : ""}`;
+
+      const nameWrap = document.createElement("span");
+      nameWrap.className = "mp-lb-name";
+      const dot = document.createElement("span");
+      dot.className = "mp-roster-dot";
+      dot.style.background = car.css;
+      nameWrap.appendChild(dot);
+      nameWrap.appendChild(document.createTextNode(`${idx + 1}. ${p.name}`));
+
+      const stat = document.createElement("span");
+      const statusIcon = p.finished ? "🏁" : !p.alive ? "💥" : "";
+      stat.textContent = `🪙${p.coins || 0}${statusIcon}`;
+
+      row.appendChild(nameWrap);
+      row.appendChild(stat);
+      mpLeaderboardEl.appendChild(row);
+    });
+
+    const topRival = list.find((p) => p.id !== mp.myId);
+    if (topRival) {
+      hudFriendScore.textContent = `🪙 ${topRival.coins || 0}${!topRival.alive && !topRival.finished ? " 💥" : topRival.finished ? " 🏁" : ""}`;
+    } else {
+      hudFriendScore.textContent = `🪙 ${coinsCollected}`;
+    }
+  }
 
   function sendMp(payload) {
     if (!mp.client || !mp.client.connected || !mp.roomCode) return;
-    const channel = mp.isHost ? "host" : "guest";
     try {
-      mp.client.publish(`turbolane3/room/${mp.roomCode}/${channel}`, JSON.stringify(payload));
+      mp.client.publish(
+        `turbolane3/room/${mp.roomCode}/all`,
+        JSON.stringify({ ...payload, senderId: mp.myId })
+      );
     } catch {
       // Ignore transient publish errors
     }
@@ -1610,30 +1779,91 @@
     hudProgressFill.style.width = "0%";
 
     state = "playing";
-    player.lane = mp.active ? (mp.isHost ? 0 : 2) : 1;
-    player.x = getLaneCenterX(player.lane);
-    player.tilt = 0;
-    player.boosting = false;
-    player.braking = false;
-    playerMesh.position.set(player.x, 0, 0);
-    playerMesh.rotation.set(0, 0, 0);
 
     if (mp.active) {
+      mp.raceActive = true;
+      mp.raceElapsed = 0;
+      mp.rematchRequesters.clear();
       mp.resultReason = "";
-      mp.friend.alive = true;
-      mp.friend.score = 0;
-      mp.friend.coins = 0;
-      mp.friend.x = getLaneCenterX(mp.isHost ? 2 : 0);
-      mp.friend.targetX = mp.friend.x;
-      mp.friend.tilt = 0;
       mp.syncTimer = 0;
-      friendMesh.visible = true;
-      friendMesh.position.set(mp.friend.x, 0, -1.6);
+
+      if (!mp.players.has(mp.myId)) {
+        mp.players.set(mp.myId, {
+          id: mp.myId,
+          name: getMyDefaultName(0),
+          slot: 0,
+          carIdx: mp.myCarIdx,
+          isHost: mp.isHost,
+          alive: true,
+          finished: false,
+          coins: 0,
+          score: 0,
+          dist: 0,
+        });
+      }
+
+      mp.players.forEach((p) => {
+        const g = MP_GRID_LAYOUT[p.slot % MP_GRID_LAYOUT.length];
+        p.alive = true;
+        p.finished = false;
+        p.coins = 0;
+        p.score = 0;
+        p.dist = 0;
+        p.targetDist = 0;
+        p.lane = g.lane;
+        p.x = getLaneCenterX(g.lane);
+        p.targetX = p.x;
+        p.tilt = 0;
+        p.braking = false;
+        p.boosting = false;
+      });
+
+      const me = mp.players.get(mp.myId);
+      const myGrid = MP_GRID_LAYOUT[(me ? me.slot : 0) % MP_GRID_LAYOUT.length];
+      player.lane = myGrid.lane;
+      player.x = getLaneCenterX(player.lane);
+      player.tilt = 0;
+      player.boosting = false;
+      player.braking = false;
+      playerMesh.position.set(player.x, 0, 0);
+      playerMesh.rotation.set(0, 0, 0);
+
+      const myCarSpec = MP_CAR_FLEET[(me ? me.carIdx : mp.myCarIdx) % MP_CAR_FLEET.length];
+      if (playerMesh.userData && playerMesh.userData.bodyMat) {
+        playerMesh.userData.bodyMat.color.setHex(myCarSpec.color);
+      }
+
+      hideAllMpMeshes();
+      mp.players.forEach((p) => {
+        if (p.id === mp.myId) return;
+        const pGrid = MP_GRID_LAYOUT[p.slot % MP_GRID_LAYOUT.length];
+        const m = getOrCreateMpMesh(p);
+        m.visible = true;
+        m.position.set(p.x, 0, pGrid.zOffset - myGrid.zOffset);
+        m.rotation.set(0, 0, 0);
+      });
+
       hudFriendStat.classList.remove("hidden");
       hudFriendScore.textContent = "🪙 0";
+      if (mpLeaderboardEl) mpLeaderboardEl.classList.remove("hidden");
     } else {
-      friendMesh.visible = false;
+      mp.raceActive = false;
+      player.lane = 1;
+      player.x = getLaneCenterX(player.lane);
+      player.tilt = 0;
+      player.boosting = false;
+      player.braking = false;
+      playerMesh.position.set(player.x, 0, 0);
+      playerMesh.rotation.set(0, 0, 0);
+
+      const activeDot = document.querySelector("#car-color-options .paint-dot.active");
+      if (activeDot && playerMesh.userData && playerMesh.userData.bodyMat) {
+        playerMesh.userData.bodyMat.color.setHex(Number(activeDot.dataset.color));
+      }
+
+      hideAllMpMeshes();
       hudFriendStat.classList.add("hidden");
+      if (mpLeaderboardEl) mpLeaderboardEl.classList.add("hidden");
     }
 
     speed = mode.baseSpeed;
@@ -1655,6 +1885,7 @@
     hudModeBadge.textContent = mode.label.toUpperCase();
     hudModeBadge.className = `badge ${mode.badgeClass}`.trim();
     hudBest.textContent = getBestScore(selectedMode).toLocaleString();
+    if (mp.active) renderMpLeaderboard();
 
     screenMenu.classList.add("hidden");
     screenPause.classList.add("hidden");
@@ -1688,8 +1919,10 @@
   function goToMenu() {
     state = "menu";
     mp.active = false;
-    friendMesh.visible = false;
+    mp.raceActive = false;
+    hideAllMpMeshes();
     hudFriendStat.classList.add("hidden");
+    if (mpLeaderboardEl) mpLeaderboardEl.classList.add("hidden");
     sfx.stopMusic();
     hud.classList.add("hidden");
     touchControls.classList.add("hidden");
@@ -1702,6 +1935,31 @@
     updateMenuUI();
   }
 
+  function getAliveMpPlayers() {
+    return Array.from(mp.players.values()).filter((p) => p.alive);
+  }
+
+  function checkMpEndCondition() {
+    if (!mp.active || !mp.raceActive) return false;
+    const total = mp.players.size;
+    const aliveList = getAliveMpPlayers();
+    if (total >= 2 && aliveList.length <= 1) {
+      mp.raceActive = false;
+      const winner = aliveList[0] || getMpStandings()[0];
+      const reason = winner && winner.id === mp.myId ? "last_survivor_win" : "last_survivor_over";
+      if (state === "playing") {
+        mp.resultReason = reason;
+        sfx.stopMusic();
+        if (winner && winner.id === mp.myId) sfx.playLevelUp();
+        finishGameOver();
+      } else if (state === "gameover") {
+        refreshMpGameOverView();
+      }
+      return true;
+    }
+    return false;
+  }
+
   function triggerCrash(hitCar) {
     state = "crashing";
     crashTimer = 0.65;
@@ -1711,7 +1969,25 @@
     sfx.stopMusic();
     sfx.playCrash();
     if (mp.active) {
-      sendMp({ type: "crash", score: Math.floor(score), coins: coinsCollected });
+      const me = mp.players.get(mp.myId);
+      if (me) {
+        me.alive = false;
+        me.score = Math.floor(score);
+        me.coins = coinsCollected;
+        me.dist = distanceMeters;
+      }
+      mp.resultReason = "crashed";
+      sendMp({
+        type: "crash",
+        score: Math.floor(score),
+        coins: coinsCollected,
+        dist: distanceMeters,
+      });
+      renderMpLeaderboard();
+      const aliveCount = getAliveMpPlayers().length;
+      if (mp.players.size >= 2 && aliveCount <= 1) {
+        mp.raceActive = false;
+      }
     }
 
     const cx = (player.x + hitCar.x) / 2;
@@ -1743,6 +2019,71 @@
     }
   }
 
+  function refreshMpGameOverView() {
+    if (!mp.active) return;
+    const overTag = screenGameover.querySelector(".crash-tag");
+    const overTitle = screenGameover.querySelector("h2");
+    const overSub = screenGameover.querySelector(".subtitle");
+
+    const me = mp.players.get(mp.myId);
+    if (me) {
+      me.coins = coinsCollected;
+      me.score = Math.floor(score);
+      me.dist = distanceMeters;
+    }
+
+    const standings = getMpStandings();
+    const myRank = standings.findIndex((p) => p.id === mp.myId) + 1;
+    const aliveOthers = standings.filter((p) => p.id !== mp.myId && p.alive).length;
+    const winner = standings[0];
+
+    if (me && !me.alive && mp.raceActive && aliveOthers >= 1) {
+      overTag.textContent = "CRASHED!";
+      overTitle.textContent = `RACE IN PROGRESS (#${myRank}/${standings.length})`;
+      overSub.textContent = `${aliveOthers} friend${aliveOthers > 1 ? "s" : ""} still racing live...`;
+    } else if (mp.resultReason === "distance_or_time" || !mp.raceActive) {
+      const iWon = winner && winner.id === mp.myId;
+      overTag.textContent = iWon ? "🏆 VICTORY!" : `🏁 #${myRank} PLACE`;
+      overTitle.textContent = iWon ? "YOU WIN!" : `${winner ? winner.name.toUpperCase() : "FRIEND"} WINS!`;
+      overSub.textContent = `Final Standings (${standings.length} Racers)`;
+    } else {
+      overTag.textContent = "CRASHED!";
+      overTitle.textContent = "RACE FAILED";
+      overSub.textContent = "You hit another vehicle.";
+    }
+
+    overMpResult.innerHTML = "";
+    const listEl = document.createElement("div");
+    listEl.className = "mp-standings-list";
+    const medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"];
+    standings.forEach((p, idx) => {
+      const car = MP_CAR_FLEET[p.carIdx] || MP_CAR_FLEET[0];
+      const row = document.createElement("div");
+      row.className = `mp-standing-row${p.id === mp.myId ? " me" : ""}`;
+
+      const left = document.createElement("span");
+      left.className = "mp-lb-name";
+      const dot = document.createElement("span");
+      dot.className = "mp-roster-dot";
+      dot.style.background = car.css;
+      left.appendChild(dot);
+      const label = document.createTextNode(
+        `${medals[idx] || `${idx + 1}.`} ${p.name}${p.id === mp.myId ? " (YOU)" : ""} • ${car.name}`
+      );
+      left.appendChild(label);
+
+      const right = document.createElement("span");
+      const status = p.finished ? " 🏁" : !p.alive ? " 💥" : " 🏎️";
+      right.textContent = `🪙 ${p.coins || 0}${status}`;
+
+      row.appendChild(left);
+      row.appendChild(right);
+      listEl.appendChild(row);
+    });
+    overMpResult.appendChild(listEl);
+    overMpResult.classList.remove("hidden");
+  }
+
   function finishGameOver() {
     state = "gameover";
     touchControls.classList.add("hidden");
@@ -1766,36 +2107,7 @@
     const overSub = screenGameover.querySelector(".subtitle");
 
     if (mp.active) {
-      const fScore = Math.floor(mp.friend.score);
-      const myCoins = coinsCollected;
-      const fCoins = mp.friend.coins || 0;
-      if (mp.resultReason === "coins_win") {
-        overTag.textContent = `🪙 ${MP_FINISH_METERS}m FINISH!`;
-        overTitle.textContent = "YOU WIN!";
-        overSub.textContent = `You collected more coins under ${MP_FINISH_METERS}m!`;
-        overMpResult.textContent = `🏆 YOU WIN! (🪙 ${myCoins} vs 🪙 ${fCoins})`;
-      } else if (mp.resultReason === "coins_loss") {
-        overTag.textContent = `🪙 ${MP_FINISH_METERS}m FINISH!`;
-        overTitle.textContent = "2ND PLACE";
-        overSub.textContent = `Your friend collected more coins under ${MP_FINISH_METERS}m!`;
-        overMpResult.textContent = `🥈 FRIEND WINS! (🪙 ${myCoins} vs 🪙 ${fCoins})`;
-      } else if (mp.resultReason === "coins_draw") {
-        overTag.textContent = `🪙 ${MP_FINISH_METERS}m FINISH!`;
-        overTitle.textContent = "TIE GAME!";
-        overSub.textContent = `Both collected ${myCoins} coins!`;
-        overMpResult.textContent = `🤝 DRAW! (🪙 ${myCoins} vs 🪙 ${fCoins} • Score ${finalScore} vs ${fScore})`;
-      } else if (mp.resultReason === "friend_crashed") {
-        overTag.textContent = "🏆 VICTORY!";
-        overTitle.textContent = "YOU WIN!";
-        overSub.textContent = "Your friend crashed first!";
-        overMpResult.textContent = `🏆 YOU SURVIVED! (Coins: 🪙 ${myCoins} vs 🪙 ${fCoins})`;
-      } else {
-        overTag.textContent = "CRASHED!";
-        overTitle.textContent = "RACE FAILED";
-        overSub.textContent = "You hit another vehicle.";
-        overMpResult.textContent = `🥈 FRIEND WINS! (Coins: 🪙 ${myCoins} vs 🪙 ${fCoins})`;
-      }
-      overMpResult.classList.remove("hidden");
+      refreshMpGameOverView();
     } else {
       overTag.textContent = "CRASHED!";
       overTitle.textContent = "RACE FAILED";
@@ -1975,11 +2287,18 @@
   document.getElementById("btn-menu-pause").addEventListener("click", goToMenu);
   document.getElementById("btn-retry").addEventListener("click", () => {
     if (mp.active && mp.isHost) {
-      sendMp({ type: "start", mode: selectedMode, road: selectedRoad });
+      sendMp({
+        type: "start",
+        mode: selectedMode,
+        road: selectedRoad,
+        players: serializeMpRoster(),
+      });
       startGame(true);
     } else if (mp.active && !mp.isHost) {
-      sendMp({ type: "rematch_request" });
-      overMpResult.textContent = "⏳ Rematch requested! Waiting for Host...";
+      sendMp({ type: "rematch_request", name: getMyDefaultName() });
+      const info = document.createElement("div");
+      info.textContent = "⏳ Rematch requested! Waiting for Host...";
+      overMpResult.prepend(info);
     } else {
       startGame(false);
     }
@@ -1987,13 +2306,18 @@
   document.getElementById("btn-menu-over").addEventListener("click", goToMenu);
 
   // ---------------------------------------------------------------------------
-  // Online Multiplayer Lobby (WebSocket Relay — works on 4G/5G/WiFi)
+  // Online Multiplayer Lobby (Up to 5 Friends via Shared MQTT WSS Room)
   // ---------------------------------------------------------------------------
   const screenMulti = document.getElementById("screen-multi");
   const mpHostIdle = document.getElementById("mp-host-idle");
   const mpHostActive = document.getElementById("mp-host-active");
   const mpRoomCodeEl = document.getElementById("mp-room-code");
   const mpJoinInput = document.getElementById("mp-join-input");
+  const mpNameInput = document.getElementById("mp-name-input");
+  const mpCarPickerEl = document.getElementById("mp-car-picker");
+  const mpRosterCard = document.getElementById("mp-roster-card");
+  const mpRosterListEl = document.getElementById("mp-roster-list");
+  const mpPlayerCountEl = document.getElementById("mp-player-count");
   const mpStatusEl = document.getElementById("mp-status");
   const btnMpCreate = document.getElementById("btn-mp-create");
   const btnMpCopyLink = document.getElementById("btn-mp-copy-link");
@@ -2010,9 +2334,124 @@
     mpStatusEl.classList.remove("hidden");
   }
 
+  function getTakenCarOwner(carIdx) {
+    for (const p of mp.players.values()) {
+      if (p.id !== mp.myId && p.carIdx === carIdx) return p;
+    }
+    return null;
+  }
+
+  function findNextFreeCarIdx(preferred = 0) {
+    if (!getTakenCarOwner(preferred)) return preferred;
+    for (let i = 0; i < MP_CAR_FLEET.length; i++) {
+      if (!getTakenCarOwner(i)) return i;
+    }
+    return preferred % MP_CAR_FLEET.length;
+  }
+
+  function findNextFreeSlot() {
+    const used = new Set(Array.from(mp.players.values()).map((p) => p.slot));
+    for (let s = 0; s < MP_MAX_PLAYERS; s++) {
+      if (!used.has(s)) return s;
+    }
+    return -1;
+  }
+
+  function renderMpCarPicker() {
+    if (!mpCarPickerEl) return;
+    mpCarPickerEl.innerHTML = "";
+    MP_CAR_FLEET.forEach((car) => {
+      const takenBy = getTakenCarOwner(car.id);
+      const isMine = mp.myCarIdx === car.id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `mp-car-btn${isMine ? " active" : ""}${takenBy ? " taken" : ""}`;
+
+      const swatch = document.createElement("span");
+      swatch.className = "mp-car-swatch";
+      swatch.style.background = car.css;
+
+      const label = document.createElement("span");
+      label.textContent = takenBy ? `${car.name} (${takenBy.name.slice(0, 5)})` : car.name;
+
+      btn.appendChild(swatch);
+      btn.appendChild(label);
+      btn.addEventListener("click", () => selectMpCar(car.id));
+      mpCarPickerEl.appendChild(btn);
+    });
+  }
+
+  function renderMpRoster() {
+    if (!mpRosterCard || !mpRosterListEl || !mpPlayerCountEl) return;
+    const list = Array.from(mp.players.values()).sort((a, b) => a.slot - b.slot);
+    mpRosterCard.classList.toggle("hidden", list.length === 0);
+    mpPlayerCountEl.textContent = String(list.length);
+    mpRosterListEl.innerHTML = "";
+
+    list.forEach((p) => {
+      const car = MP_CAR_FLEET[p.carIdx] || MP_CAR_FLEET[0];
+      const row = document.createElement("div");
+      row.className = "mp-roster-item";
+
+      const left = document.createElement("div");
+      left.className = "mp-roster-left";
+      const dot = document.createElement("span");
+      dot.className = "mp-roster-dot";
+      dot.style.background = car.css;
+      const tags = [];
+      if (p.isHost) tags.push("HOST");
+      if (p.id === mp.myId) tags.push("YOU");
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = `${p.name}${tags.length ? ` (${tags.join(", ")})` : ""}`;
+      left.appendChild(dot);
+      left.appendChild(nameSpan);
+
+      const right = document.createElement("span");
+      right.className = "mp-roster-car";
+      right.textContent = car.name;
+
+      row.appendChild(left);
+      row.appendChild(right);
+      mpRosterListEl.appendChild(row);
+    });
+
+    if (mp.isHost) {
+      btnMpStart.classList.toggle("hidden", list.length < 2);
+      btnMpStart.textContent = `START RACE (${list.length}/${MP_MAX_PLAYERS} PLAYERS)`;
+    } else {
+      btnMpStart.classList.add("hidden");
+    }
+    renderMpCarPicker();
+  }
+
+  function selectMpCar(carIdx) {
+    const owner = getTakenCarOwner(carIdx);
+    if (owner) {
+      setMpStatus(`⚠️ ${MP_CAR_FLEET[carIdx].name} is already picked by ${owner.name}! Choose another car.`);
+      return;
+    }
+    mp.myCarIdx = carIdx;
+    if (playerMesh.userData && playerMesh.userData.bodyMat) {
+      playerMesh.userData.bodyMat.color.setHex(MP_CAR_FLEET[carIdx].color);
+    }
+    const me = mp.players.get(mp.myId);
+    if (me) me.carIdx = carIdx;
+
+    if (mp.roomCode && mp.client && mp.client.connected) {
+      if (mp.isHost) {
+        sendMp({ type: "roster", mode: selectedMode, road: selectedRoad, players: serializeMpRoster() });
+      } else {
+        sendMp({ type: "pick_car", carIdx, name: getMyDefaultName(me ? me.slot : 1) });
+      }
+    }
+    renderMpRoster();
+  }
+
   function openMultiLobby() {
     screenMenu.classList.add("hidden");
     screenMulti.classList.remove("hidden");
+    renderMpCarPicker();
+    renderMpRoster();
   }
 
   function closeMultiLobby() {
@@ -2076,61 +2515,183 @@
     coins.push({ mesh, x, z: SPAWN_Z });
   }
 
-  function handleMpMessage(data) {
-    if (!data || !data.type) return;
-    if (data.type === "hello" && mp.isHost) {
-      mp.connected = true;
-      sendMp({ type: "welcome" });
-      setMpStatus("✅ Friend connected! Click START MULTIPLAYER RACE.");
-      btnMpStart.classList.remove("hidden");
-    } else if (data.type === "welcome" && !mp.isHost) {
+  function applyRosterFromHost(playersList) {
+    if (!Array.isArray(playersList)) return;
+    const prevMap = mp.players;
+    const nextMap = new Map();
+    playersList.forEach((item) => {
+      const prev = prevMap.get(item.id) || {};
+      const g = MP_GRID_LAYOUT[(item.slot || 0) % MP_GRID_LAYOUT.length];
+      nextMap.set(item.id, {
+        ...prev,
+        id: item.id,
+        name: item.name || `Player ${(item.slot || 0) + 1}`,
+        slot: item.slot || 0,
+        carIdx: typeof item.carIdx === "number" ? item.carIdx : (item.slot || 0) % MP_CAR_FLEET.length,
+        isHost: Boolean(item.isHost),
+        alive: item.alive !== false,
+        finished: Boolean(item.finished),
+        coins: typeof item.coins === "number" ? item.coins : prev.coins || 0,
+        score: typeof item.score === "number" ? item.score : prev.score || 0,
+        dist: typeof item.dist === "number" ? item.dist : prev.dist || 0,
+        targetDist: prev.targetDist ?? (item.dist || 0),
+        lane: prev.lane ?? g.lane,
+        x: prev.x ?? getLaneCenterX(g.lane),
+        targetX: prev.targetX ?? getLaneCenterX(g.lane),
+        tilt: prev.tilt || 0,
+        braking: Boolean(prev.braking),
+        boosting: Boolean(prev.boosting),
+      });
+    });
+    mp.players = nextMap;
+    const me = mp.players.get(mp.myId);
+    if (me) {
+      mp.myCarIdx = me.carIdx;
       mp.connected = true;
       clearMpTimers();
-      setMpStatus("✅ Connected to Host! Waiting for Host to start...");
+      setMpStatus(`✅ Connected (${mp.players.size}/${MP_MAX_PLAYERS} racers)! Waiting for Host to start...`);
+    }
+    renderMpRoster();
+  }
+
+  function broadcastHostRoster() {
+    sendMp({
+      type: "roster",
+      mode: selectedMode,
+      road: selectedRoad,
+      players: serializeMpRoster(),
+    });
+    renderMpRoster();
+  }
+
+  function handleMpMessage(data) {
+    if (!data || !data.type || data.senderId === mp.myId) return;
+
+    if (data.type === "hello" && mp.isHost) {
+      const existing = mp.players.get(data.senderId);
+      if (existing) {
+        if (data.name) existing.name = String(data.name).slice(0, 12);
+        mp.connected = true;
+        broadcastHostRoster();
+        return;
+      }
+      if (mp.players.size >= MP_MAX_PLAYERS) {
+        sendMp({ type: "room_full", targetId: data.senderId });
+        return;
+      }
+      const slot = findNextFreeSlot();
+      if (slot < 0) {
+        sendMp({ type: "room_full", targetId: data.senderId });
+        return;
+      }
+      const preferred = typeof data.preferredCar === "number" ? data.preferredCar : slot;
+      const carIdx = findNextFreeCarIdx(preferred);
+      const rawName = String(data.name || "").trim();
+      const playerName = rawName ? rawName.slice(0, 12) : `Player ${slot + 1}`;
+      mp.players.set(data.senderId, {
+        id: data.senderId,
+        name: playerName,
+        slot,
+        carIdx,
+        isHost: false,
+        alive: true,
+        finished: false,
+        coins: 0,
+        score: 0,
+        dist: 0,
+      });
+      mp.connected = true;
+      setMpStatus(`✅ ${mp.players.size}/${MP_MAX_PLAYERS} racers ready! Friends can still join or click START RACE.`);
+      broadcastHostRoster();
+    } else if (data.type === "room_full" && data.targetId === mp.myId) {
+      clearMpTimers();
+      setMpStatus("⚠️ Room is full (5/5 players). Ask a friend to create a new room.");
+    } else if (data.type === "roster" && !mp.isHost) {
+      if (data.mode) selectedMode = data.mode;
+      if (data.road) selectedRoad = data.road;
+      applyRosterFromHost(data.players);
+    } else if (data.type === "pick_car" && mp.isHost) {
+      const p = mp.players.get(data.senderId);
+      if (!p) return;
+      const reqCar = Math.max(0, Math.min(MP_CAR_FLEET.length - 1, Number(data.carIdx) || 0));
+      const inUse = Array.from(mp.players.values()).some((o) => o.id !== p.id && o.carIdx === reqCar);
+      if (!inUse) p.carIdx = reqCar;
+      if (data.name) p.name = String(data.name).slice(0, 12);
+      broadcastHostRoster();
+    } else if (data.type === "update_name" && mp.isHost) {
+      const p = mp.players.get(data.senderId);
+      if (!p) return;
+      if (data.name) p.name = String(data.name).slice(0, 12);
+      broadcastHostRoster();
     } else if (data.type === "start") {
       selectedMode = data.mode || selectedMode;
       selectedRoad = data.road || selectedRoad;
+      if (Array.isArray(data.players)) applyRosterFromHost(data.players);
       updateMenuUI();
       startGame(true);
     } else if (data.type === "spawn" && !mp.isHost) {
-      spawnSyncedTraffic(data.items || []);
+      if (state === "playing") spawnSyncedTraffic(data.items || []);
     } else if (data.type === "coin" && !mp.isHost) {
-      spawnSyncedCoin(data.lane);
-    } else if (data.type === "state") {
-      mp.friend.targetX = data.x;
-      mp.friend.tilt = data.tilt || 0;
-      mp.friend.score = data.score || 0;
-      if (typeof data.coins === "number") mp.friend.coins = data.coins;
-      mp.friend.alive = data.alive !== false;
-      hudFriendScore.textContent = `🪙 ${mp.friend.coins}`;
-    } else if (data.type === "crash") {
-      mp.friend.alive = false;
-      mp.friend.score = data.score || mp.friend.score;
-      if (typeof data.coins === "number") mp.friend.coins = data.coins;
-      friendMesh.visible = false;
-      hudFriendScore.textContent = `🪙 ${mp.friend.coins} 💥`;
-      if (state === "playing") {
-        mp.resultReason = "friend_crashed";
-        sfx.stopMusic();
-        sfx.playLevelUp();
-        finishGameOver();
+      if (state === "playing") spawnSyncedCoin(data.lane);
+    } else if (data.type === "clock" && !mp.isHost) {
+      if (state === "playing" && typeof data.clock === "number" && Math.abs(elapsedTime - data.clock) > 0.45) {
+        elapsedTime = data.clock;
       }
+    } else if (data.type === "state") {
+      const p = mp.players.get(data.senderId);
+      if (!p) return;
+      if (typeof data.lane === "number") p.lane = data.lane;
+      p.targetX = typeof data.x === "number" ? data.x : getLaneCenterX(p.lane || 0);
+      if (typeof data.dist === "number") p.targetDist = data.dist;
+      p.tilt = data.tilt || 0;
+      p.score = data.score || 0;
+      if (typeof data.coins === "number") p.coins = data.coins;
+      p.braking = Boolean(data.braking);
+      p.boosting = Boolean(data.boosting);
+      p.alive = data.alive !== false;
+      if (!mp.isHost && typeof data.clock === "number" && state === "playing" && Math.abs(elapsedTime - data.clock) > 0.4) {
+        elapsedTime = data.clock;
+      }
+      if (state === "playing") renderMpLeaderboard();
+      if (state === "gameover") refreshMpGameOverView();
+    } else if (data.type === "crash") {
+      const p = mp.players.get(data.senderId);
+      if (!p) return;
+      p.alive = false;
+      p.score = data.score || p.score;
+      if (typeof data.coins === "number") p.coins = data.coins;
+      if (typeof data.dist === "number") p.dist = data.dist;
+      const m = mpMeshes.get(p.id);
+      if (m) m.visible = false;
+      renderMpLeaderboard();
+      showCallout(`💥 ${p.name} CRASHED!`);
+      checkMpEndCondition();
     } else if (data.type === "finish") {
-      mp.friend.score = data.score || mp.friend.score;
-      if (typeof data.coins === "number") mp.friend.coins = data.coins;
-      hudFriendScore.textContent = `🪙 ${mp.friend.coins} 🏁`;
+      const p = mp.players.get(data.senderId);
+      if (p) {
+        p.finished = true;
+        p.score = data.score || p.score;
+        if (typeof data.coins === "number") p.coins = data.coins;
+        if (typeof data.dist === "number") p.dist = data.dist;
+      }
+      mp.raceActive = false;
+      mp.resultReason = "distance_or_time";
+      renderMpLeaderboard();
       if (state === "playing") {
-        if (coinsCollected > mp.friend.coins) mp.resultReason = "coins_win";
-        else if (coinsCollected < mp.friend.coins) mp.resultReason = "coins_loss";
-        else if (Math.floor(score) > Math.floor(mp.friend.score)) mp.resultReason = "coins_win";
-        else if (Math.floor(score) < Math.floor(mp.friend.score)) mp.resultReason = "coins_loss";
-        else mp.resultReason = "coins_draw";
+        const standings = getMpStandings();
+        const iWon = standings[0] && standings[0].id === mp.myId;
         sfx.stopMusic();
-        if (mp.resultReason === "coins_win") sfx.playLevelUp();
+        if (iWon) sfx.playLevelUp();
         finishGameOver();
+      } else if (state === "gameover") {
+        refreshMpGameOverView();
       }
     } else if (data.type === "rematch_request" && mp.isHost) {
-      overMpResult.textContent = "🔄 Friend wants a rematch! Click RACE AGAIN.";
+      mp.rematchRequesters.add(data.name || "Friend");
+      const names = Array.from(mp.rematchRequesters).join(", ");
+      const note = document.createElement("div");
+      note.textContent = `🔄 Rematch requested by ${names}! Click RACE AGAIN.`;
+      overMpResult.prepend(note);
     }
   }
 
@@ -2144,7 +2705,7 @@
     cleanupMpClient();
     const url = WSS_BROKERS[brokerIdx] || WSS_BROKERS[0];
     const client = mqtt.connect(url, {
-      clientId: `tl3_${mp.isHost ? "h" : "g"}_${Math.random().toString(36).slice(2, 8)}`,
+      clientId: `tl3_${mp.myId}_${Math.random().toString(36).slice(2, 6)}`,
       connectTimeout: 9000,
       reconnectPeriod: 2000,
       clean: true,
@@ -2152,20 +2713,24 @@
     mp.client = client;
 
     client.on("connect", () => {
-      const listenChannel = mp.isHost ? "guest" : "host";
-      client.subscribe(`turbolane3/room/${mp.roomCode}/${listenChannel}`, (err) => {
+      client.subscribe(`turbolane3/room/${mp.roomCode}/all`, (err) => {
         if (err) {
           setMpStatus("⚠️ Could not subscribe to room. Try again.");
           return;
         }
         if (mp.isHost) {
-          setMpStatus(`⏳ Waiting for friend to join room ${mp.roomCode}...`);
+          setMpStatus(`⏳ Room ${mp.roomCode} ready! Share code with up to 4 friends (1/5 connected)...`);
         } else {
-          setMpStatus(`⏳ Connecting to room ${mp.roomCode}... (make sure Host keeps tab open)`);
-          sendMp({ type: "hello" });
+          setMpStatus(`⏳ Joining room ${mp.roomCode}... (make sure Host keeps tab open)`);
+          const helloPayload = () => ({
+            type: "hello",
+            name: mp.myName.trim(),
+            preferredCar: mp.myCarIdx,
+          });
+          sendMp(helloPayload());
           if (!mp.joinRetryTimer) {
             mp.joinRetryTimer = setInterval(() => {
-              if (!mp.connected) sendMp({ type: "hello" });
+              if (!mp.connected) sendMp(helloPayload());
             }, 1200);
           }
           if (!mp.joinTimeoutTimer) {
@@ -2201,11 +2766,25 @@
     const code = Math.random().toString(36).substring(2, 7).toUpperCase();
     mp.roomCode = code;
     mp.isHost = true;
+    mp.players.clear();
+    mp.players.set(mp.myId, {
+      id: mp.myId,
+      name: getMyDefaultName(0),
+      slot: 0,
+      carIdx: mp.myCarIdx,
+      isHost: true,
+      alive: true,
+      finished: false,
+      coins: 0,
+      score: 0,
+      dist: 0,
+    });
     mpHostIdle.classList.add("hidden");
     mpHostActive.classList.remove("hidden");
     btnMpStart.classList.add("hidden");
     mpRoomCodeEl.textContent = code;
-    setMpStatus("⏳ Creating room...");
+    setMpStatus("⏳ Creating 5-player room...");
+    renderMpRoster();
     connectWssRoom(0);
   }
 
@@ -2226,8 +2805,25 @@
     mpJoinInput.value = code;
     mp.roomCode = code;
     mp.isHost = false;
+    mp.players.clear();
+    renderMpRoster();
     setMpStatus(`⏳ Joining room ${code}...`);
     connectWssRoom(0);
+  }
+
+  if (mpNameInput) {
+    mpNameInput.addEventListener("input", () => {
+      mp.myName = mpNameInput.value;
+      const me = mp.players.get(mp.myId);
+      if (me) {
+        me.name = getMyDefaultName(me.slot);
+        renderMpRoster();
+        if (mp.roomCode && mp.client && mp.client.connected) {
+          if (mp.isHost) broadcastHostRoster();
+          else sendMp({ type: "update_name", name: me.name });
+        }
+      }
+    });
   }
 
   document.getElementById("btn-multiplayer").addEventListener("click", openMultiLobby);
@@ -2241,8 +2837,13 @@
     }
   });
   btnMpStart.addEventListener("click", () => {
-    if (!mp.isHost || !mp.connected) return;
-    sendMp({ type: "start", mode: selectedMode, road: selectedRoad });
+    if (!mp.isHost || mp.players.size < 2) return;
+    sendMp({
+      type: "start",
+      mode: selectedMode,
+      road: selectedRoad,
+      players: serializeMpRoster(),
+    });
     startGame(true);
   });
   btnMpCopyLink.addEventListener("click", async () => {
@@ -2503,6 +3104,50 @@
   // ---------------------------------------------------------------------------
   // Update Loop
   // ---------------------------------------------------------------------------
+  function tickMpHostDirector(dt) {
+    if (!mp.active || !mp.isHost || !mp.raceActive) return;
+    const mode = MODES[selectedMode];
+    mp.raceElapsed += dt;
+    mp.syncTimer += dt;
+    if (mp.syncTimer >= 0.4) {
+      mp.syncTimer = 0;
+      sendMp({ type: "clock", clock: mp.raceElapsed });
+    }
+    coinTimer -= dt;
+    if (coinTimer <= 0) {
+      coinTimer = 0.72 + Math.random() * 0.45;
+      const laneIdx = Math.floor(Math.random() * 3);
+      sendMp({ type: "coin", lane: laneIdx });
+    }
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      const lanes = [0, 1, 2];
+      const first = lanes[Math.floor(Math.random() * 3)];
+      const chosen = [first];
+      if (Math.random() < mode.doubleSpawnChance) {
+        const rest = lanes.filter((l) => l !== first);
+        chosen.push(rest[Math.floor(Math.random() * rest.length)]);
+      }
+      const items = chosen.map((laneIdx) => {
+        const template = VEHICLE_TYPES[Math.floor(Math.random() * VEHICLE_TYPES.length)];
+        const color = template.colors[Math.floor(Math.random() * template.colors.length)];
+        return { lane: laneIdx, kind: template.kind, color };
+      });
+      sendMp({ type: "spawn", items });
+      const dynamicInterval = Math.max(
+        mode.minSpawnInterval,
+        mode.spawnInterval - mp.raceElapsed * mode.spawnRampPerSec
+      );
+      spawnTimer = dynamicInterval * (0.82 + Math.random() * 0.36);
+    }
+    if (mp.raceElapsed >= MP_MAX_SECONDS) {
+      mp.raceActive = false;
+      mp.resultReason = "distance_or_time";
+      sendMp({ type: "finish", score: Math.floor(score), coins: coinsCollected, dist: distanceMeters });
+      refreshMpGameOverView();
+    }
+  }
+
   function update(dt) {
     const mode = MODES[selectedMode];
 
@@ -2528,10 +3173,16 @@
     }
 
     if (state === "crashing") {
+      tickMpHostDirector(dt);
       crashTimer -= dt;
       if (crashTimer <= 0) {
         finishGameOver();
       }
+      return;
+    }
+
+    if (state === "gameover") {
+      tickMpHostDirector(dt);
       return;
     }
 
@@ -2705,6 +3356,7 @@
     distanceMeters += (speed * dt) / 16;
 
     if (mp.active) {
+      if (mp.isHost) mp.raceElapsed = elapsedTime;
       const timeLeft = Math.max(0, Math.ceil(MP_MAX_SECONDS - elapsedTime));
       const mins = Math.floor(timeLeft / 60);
       const secs = String(timeLeft % 60).padStart(2, "0");
@@ -2721,14 +3373,20 @@
       }
 
       if (distanceMeters >= MP_FINISH_METERS || elapsedTime >= MP_MAX_SECONDS) {
-        if (coinsCollected > mp.friend.coins) mp.resultReason = "coins_win";
-        else if (coinsCollected < mp.friend.coins) mp.resultReason = "coins_loss";
-        else if (Math.floor(score) > Math.floor(mp.friend.score)) mp.resultReason = "coins_win";
-        else if (Math.floor(score) < Math.floor(mp.friend.score)) mp.resultReason = "coins_loss";
-        else mp.resultReason = "coins_draw";
-        sendMp({ type: "finish", score: Math.floor(score), coins: coinsCollected });
+        const me = mp.players.get(mp.myId);
+        if (me) {
+          me.finished = true;
+          me.coins = coinsCollected;
+          me.score = Math.floor(score);
+          me.dist = distanceMeters;
+        }
+        mp.raceActive = false;
+        mp.resultReason = "distance_or_time";
+        sendMp({ type: "finish", score: Math.floor(score), coins: coinsCollected, dist: distanceMeters });
+        const standings = getMpStandings();
+        const iWon = standings[0] && standings[0].id === mp.myId;
         sfx.stopMusic();
-        if (mp.resultReason === "coins_win") sfx.playLevelUp();
+        if (iWon) sfx.playLevelUp();
         finishGameOver();
         return;
       }
@@ -2808,8 +3466,8 @@
       }
     }
 
-    // Spawning (In multiplayer, only Host spawns & broadcasts traffic; pause spawns when stopped)
-    if ((!mp.active || mp.isHost) && speed > 80) {
+    // Spawning (In multiplayer, only Host spawns & broadcasts traffic for all friends)
+    if ((mp.active && mp.isHost && mp.raceActive) || (!mp.active && speed > 80)) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnTraffic();
@@ -2821,28 +3479,69 @@
       }
     }
 
-    // Multiplayer live car sync
+    // Multiplayer live 5-player fleet & lane sync
     if (mp.active) {
       mp.syncTimer += dt;
       if (mp.syncTimer >= 0.05) {
         mp.syncTimer = 0;
+        const me = mp.players.get(mp.myId);
+        if (me) {
+          me.lane = player.lane;
+          me.x = player.x;
+          me.dist = distanceMeters;
+          me.coins = coinsCollected;
+          me.score = Math.floor(score);
+        }
         sendMp({
           type: "state",
+          lane: player.lane,
           x: player.x,
           tilt: player.tilt,
+          dist: distanceMeters,
           score: Math.floor(score),
           coins: coinsCollected,
+          braking: player.braking,
+          boosting: player.boosting,
           alive: true,
+          clock: mp.isHost ? elapsedTime : undefined,
         });
+        renderMpLeaderboard();
       }
-      if (mp.friend.alive) {
-        mp.friend.x += (mp.friend.targetX - mp.friend.x) * Math.min(1, dt * 14);
-        friendMesh.position.set(mp.friend.x, Math.sin(elapsedTime * 28 + 1) * 0.025, -1.6);
-        friendMesh.rotation.set(0, mp.friend.tilt * 0.45, mp.friend.tilt);
-        if (friendMesh.userData && friendMesh.userData.wheels) {
-          for (const w of friendMesh.userData.wheels) w.rotation.x -= speed3D * dt * 1.6;
+
+      const me = mp.players.get(mp.myId);
+      const myGrid = MP_GRID_LAYOUT[(me ? me.slot : 0) % MP_GRID_LAYOUT.length];
+      mp.players.forEach((p) => {
+        if (p.id === mp.myId) return;
+        const rMesh = getOrCreateMpMesh(p);
+        if (!p.alive && !p.finished) {
+          rMesh.visible = false;
+          return;
         }
-      }
+        p.x += (p.targetX - p.x) * Math.min(1, dt * 16);
+        p.dist += ((p.targetDist ?? p.dist) - p.dist) * Math.min(1, dt * 12);
+        const pGrid = MP_GRID_LAYOUT[(p.slot || 0) % MP_GRID_LAYOUT.length];
+        const relZ = (distanceMeters - p.dist) * 1.1 + (pGrid.zOffset - myGrid.zOffset);
+        if (relZ > 11 || relZ < -150) {
+          rMesh.visible = false;
+          return;
+        }
+        rMesh.visible = true;
+        rMesh.position.set(p.x, Math.sin(elapsedTime * 28 + p.slot) * 0.025, relZ);
+        rMesh.rotation.set(0, p.tilt * 0.45, p.tilt);
+        if (rMesh.userData) {
+          if (rMesh.userData.wheels) {
+            for (const w of rMesh.userData.wheels) w.rotation.x -= speed3D * dt * 1.6;
+          }
+          if (rMesh.userData.tailMat) {
+            rMesh.userData.tailMat.emissiveIntensity = p.braking ? 3.2 : 1.0;
+          }
+          if (rMesh.userData.flameL && rMesh.userData.flameR) {
+            const showFlame = Boolean(p.boosting);
+            rMesh.userData.flameL.visible = showFlame;
+            rMesh.userData.flameR.visible = showFlame;
+          }
+        }
+      });
     }
 
     // Traffic update, overtaking gaps & 3D collision check
