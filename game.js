@@ -2,49 +2,52 @@
   "use strict";
 
   // ---------------------------------------------------------------------------
-  // Configurations: 3 Modes & 3 Roads
+  // Configurations: 3 Progressive Difficulty Modes & 5 Themes
   // ---------------------------------------------------------------------------
   const MODES = {
     easy: {
       id: "easy",
       label: "Easy",
       badgeClass: "",
-      baseSpeed: 390,
-      maxSpeed: 640,
-      accelPerSec: 8,
-      spawnInterval: 1.05,
-      minSpawnInterval: 0.58,
-      spawnRampPerSec: 0.01,
-      doubleSpawnChance: 0.28,
-      laneChangeChance: 0.08,
+      baseSpeed: 420,
+      maxSpeed: 680,
+      accelPerSec: 11,
+      overdriveRatio: 0.42,
+      spawnInterval: 0.92,
+      minSpawnInterval: 0.42,
+      spawnRampPerSec: 0.012,
+      doubleSpawnChance: 0.38,
+      laneChangeChance: 0.14,
       scoreMult: 1,
     },
     hard: {
       id: "hard",
       label: "Hard",
       badgeClass: "hard",
-      baseSpeed: 540,
-      maxSpeed: 880,
-      accelPerSec: 13,
-      spawnInterval: 0.78,
-      minSpawnInterval: 0.38,
-      spawnRampPerSec: 0.014,
-      doubleSpawnChance: 0.52,
-      laneChangeChance: 0.26,
+      baseSpeed: 580,
+      maxSpeed: 920,
+      accelPerSec: 16,
+      overdriveRatio: 0.46,
+      spawnInterval: 0.68,
+      minSpawnInterval: 0.28,
+      spawnRampPerSec: 0.016,
+      doubleSpawnChance: 0.62,
+      laneChangeChance: 0.34,
       scoreMult: 1.6,
     },
     extreme: {
       id: "extreme",
       label: "Extreme Hard",
       badgeClass: "extreme",
-      baseSpeed: 700,
-      maxSpeed: 1180,
-      accelPerSec: 19,
-      spawnInterval: 0.55,
-      minSpawnInterval: 0.26,
-      spawnRampPerSec: 0.018,
-      doubleSpawnChance: 0.72,
-      laneChangeChance: 0.42,
+      baseSpeed: 760,
+      maxSpeed: 1240,
+      accelPerSec: 22,
+      overdriveRatio: 0.5,
+      spawnInterval: 0.48,
+      minSpawnInterval: 0.2,
+      spawnRampPerSec: 0.02,
+      doubleSpawnChance: 0.8,
+      laneChangeChance: 0.5,
       scoreMult: 2.5,
     },
   };
@@ -3473,9 +3476,10 @@
     const firstLane = safeLanes[Math.floor(Math.random() * safeLanes.length)];
     const chosen = [firstLane];
 
-    const maxExtra = Math.min(2, LANE_COUNT - 2 - occupiedInWindow.length - 1);
+    const maxExtra = Math.min(3, LANE_COUNT - 2 - occupiedInWindow.length - 1);
+    const waveChance = Math.min(0.95, mode.doubleSpawnChance + elapsedTime * 0.004);
     for (let extra = 0; extra < maxExtra; extra++) {
-      if (Math.random() < mode.doubleSpawnChance) {
+      if (Math.random() < waveChance) {
         const remaining = safeLanes.filter((l) => !chosen.includes(l));
         if (remaining.length > 0) {
           chosen.push(remaining[Math.floor(Math.random() * remaining.length)]);
@@ -3702,9 +3706,14 @@
       if (nearMissChainTimer <= 0) nearMissChain = 0;
     }
 
-    // Speed progression + nitro boost / theme drift & turbo pad boost / extreme-mode brake
+    // Continuous progressive speed acceleration (never hits a hard ceiling)
     const themeAccelMult = selectedRoad === "retro" ? 1.18 : 1;
-    const baseTarget = Math.min(mode.maxSpeed * (selectedRoad === "retro" ? 1.08 : 1), mode.baseSpeed + elapsedTime * mode.accelPerSec * themeAccelMult);
+    const rawTarget = mode.baseSpeed + elapsedTime * mode.accelPerSec * themeAccelMult;
+    const softKnee = mode.maxSpeed * (selectedRoad === "retro" ? 1.08 : 1);
+    const baseTarget =
+      rawTarget <= softKnee
+        ? rawTarget
+        : softKnee + (rawTarget - softKnee) * (mode.overdriveRatio || 0.45);
     const hasThemeBoost = player.driftBoostTimer > 0 || player.padBoostTimer > 0;
     if (player.braking) {
       const brakeDecel = 380; // Gradually brings car from ~200 km/h to 0 km/h over ~1.9s
