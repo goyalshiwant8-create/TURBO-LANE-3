@@ -471,12 +471,20 @@
   const sfx = new SoundFX();
 
   // ---------------------------------------------------------------------------
-  // Three.js 3D Scene Setup
+  // Three.js 3D Scene Setup (Mobile GPU Optimized)
   // ---------------------------------------------------------------------------
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const IS_MOBILE =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") || window.innerWidth <= 820;
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !IS_MOBILE,
+    powerPreference: "high-performance",
+    stencil: false,
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.15 : 1.75));
+  renderer.shadowMap.enabled = !IS_MOBILE;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -492,9 +500,9 @@
 
   const sunLight = new THREE.DirectionalLight(0xffffff, 1.0);
   sunLight.position.set(16, 28, 12);
-  sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 1024;
-  sunLight.shadow.mapSize.height = 1024;
+  sunLight.castShadow = !IS_MOBILE;
+  sunLight.shadow.mapSize.width = 512;
+  sunLight.shadow.mapSize.height = 512;
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 110;
   const d = 28;
@@ -632,24 +640,63 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3D Vehicle Builder
+  // 3D Vehicle Builder & Shared Geometry / Object Pool (Zero GC Churn)
   // ---------------------------------------------------------------------------
-  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 14);
+  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, IS_MOBILE ? 10 : 14);
   wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 10);
+  const rimGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.3, IS_MOBILE ? 8 : 10);
   rimGeo.rotateZ(Math.PI / 2);
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.2 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1220, metalness: 0.75, roughness: 0.12 });
   const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-
   const carbonMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.4, roughness: 0.45 });
+  const exhaustMatShared = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 });
+  const whiteStripeMatShared = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const dropShadowGeo = new THREE.PlaneGeometry(2.15, 4.4);
+  const dropShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x050814,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
+
+  const vehicleGeoCache = new Map();
+  function getVehicleGeos(key, spec) {
+    let g = vehicleGeoCache.get(key);
+    if (g) return g;
+    const chassisH = spec.h * 0.48;
+    const cabinH = spec.h * 0.42;
+    const pipeGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.22, 8);
+    pipeGeo.rotateX(Math.PI / 2);
+    g = {
+      chassisH,
+      cabinH,
+      chassis: new THREE.BoxGeometry(spec.w, chassisH, spec.len * 0.88),
+      nose: new THREE.BoxGeometry(spec.w * 0.92, chassisH * 0.68, spec.len * 0.24),
+      splitter: new THREE.BoxGeometry(spec.w * 1.02, 0.07, 0.38),
+      skirt: new THREE.BoxGeometry(0.1, 0.12, spec.len * 0.62),
+      intake: new THREE.BoxGeometry(0.08, chassisH * 0.55, 0.55),
+      cabin: new THREE.BoxGeometry(spec.w * 0.68, cabinH, spec.len * 0.44),
+      roof: new THREE.BoxGeometry(spec.w * 0.6, 0.07, spec.len * 0.32),
+      wing: new THREE.BoxGeometry(spec.w * 0.96, 0.08, 0.36),
+      strut: new THREE.BoxGeometry(0.07, 0.34, 0.16),
+      pipe: pipeGeo,
+      stripe: new THREE.BoxGeometry(0.12, 0.03, spec.len * 0.9),
+      headlight: new THREE.BoxGeometry(0.35, 0.16, 0.08),
+      taillight: new THREE.BoxGeometry(0.38, 0.16, 0.08),
+    };
+    vehicleGeoCache.set(key, g);
+    return g;
+  }
 
   function createVehicleMesh(kind, color, isPlayer) {
     const group = new THREE.Group();
     const spec = isPlayer
       ? { w: 2.04, len: 4.35, h: 1.0 }
       : VEHICLE_TYPES.find((v) => v.kind === kind) || VEHICLE_TYPES[0];
+    const geo = getVehicleGeos(isPlayer ? "player" : spec.kind, spec);
+    const { chassisH, cabinH } = geo;
 
     const bodyMat = new THREE.MeshStandardMaterial({
       color,
@@ -657,64 +704,67 @@
       roughness: 0.18,
     });
 
+    if (IS_MOBILE) {
+      const ds = new THREE.Mesh(dropShadowGeo, dropShadowMat);
+      ds.rotation.x = -Math.PI / 2;
+      ds.position.set(0, 0.015, 0);
+      group.add(ds);
+    }
+
     // Low-slung Supercar Main Body
-    const chassisH = spec.h * 0.48;
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(spec.w, chassisH, spec.len * 0.88), bodyMat);
+    const chassis = new THREE.Mesh(geo.chassis, bodyMat);
     chassis.position.set(0, 0.32 + chassisH / 2, 0.08);
-    chassis.castShadow = true;
-    chassis.receiveShadow = true;
+    chassis.castShadow = !IS_MOBILE;
+    chassis.receiveShadow = !IS_MOBILE;
     group.add(chassis);
 
     // Wedge Front Nose & Carbon-Fiber Splitter
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.92, chassisH * 0.68, spec.len * 0.24), bodyMat);
+    const nose = new THREE.Mesh(geo.nose, bodyMat);
     nose.position.set(0, 0.32 + chassisH * 0.34, -spec.len * 0.42);
     nose.rotation.x = 0.12;
-    nose.castShadow = true;
+    nose.castShadow = !IS_MOBILE;
     group.add(nose);
 
-    const splitter = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 1.02, 0.07, 0.38), carbonMat);
+    const splitter = new THREE.Mesh(geo.splitter, carbonMat);
     splitter.position.set(0, 0.26, -spec.len * 0.51);
     group.add(splitter);
 
     // Carbon Side Skirts & Side Air Intakes
     [-1, 1].forEach((side) => {
-      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, spec.len * 0.62), carbonMat);
+      const skirt = new THREE.Mesh(geo.skirt, carbonMat);
       skirt.position.set(side * (spec.w * 0.5 + 0.02), 0.29, 0.05);
       group.add(skirt);
 
-      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.08, chassisH * 0.55, 0.55), carbonMat);
+      const intake = new THREE.Mesh(geo.intake, carbonMat);
       intake.position.set(side * (spec.w * 0.49), 0.34 + chassisH * 0.5, 0.45);
       group.add(intake);
     });
 
     // Sleek Teardrop Supercar Cockpit Canopy
-    const cabinH = spec.h * 0.42;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.68, cabinH, spec.len * 0.44), glassMat);
+    const cabin = new THREE.Mesh(geo.cabin, glassMat);
     cabin.position.set(0, 0.32 + chassisH + cabinH / 2 - 0.03, 0.12);
-    cabin.castShadow = true;
+    cabin.castShadow = !IS_MOBILE;
     group.add(cabin);
 
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.6, 0.07, spec.len * 0.32), bodyMat);
+    const roof = new THREE.Mesh(geo.roof, bodyMat);
     roof.position.set(0, 0.32 + chassisH + cabinH - 0.02, 0.2);
     group.add(roof);
 
     // Aggressive GT Carbon-Fiber Rear Wing + Twin Struts
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.96, 0.08, 0.36), carbonMat);
+    const wing = new THREE.Mesh(geo.wing, carbonMat);
     wing.position.set(0, 0.32 + chassisH + 0.34, spec.len / 2 - 0.18);
-    wing.castShadow = true;
+    wing.castShadow = !IS_MOBILE;
     group.add(wing);
 
     [-0.42, 0.42].forEach((sx) => {
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.34, 0.16), carbonMat);
+      const strut = new THREE.Mesh(geo.strut, carbonMat);
       strut.position.set(sx, 0.32 + chassisH + 0.17, spec.len / 2 - 0.2);
       group.add(strut);
     });
 
     // Twin Rear Exhausts
-    const exhaustMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 });
     [-0.36, 0.36].forEach((ex) => {
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 10), exhaustMat);
-      pipe.rotation.x = Math.PI / 2;
+      const pipe = new THREE.Mesh(geo.pipe, exhaustMatShared);
       pipe.position.set(ex, 0.34, spec.len / 2 + 0.04);
       group.add(pipe);
     });
@@ -722,10 +772,7 @@
     if (isPlayer) {
       // Twin Racing Stripes
       [-0.18, 0.18].forEach((sx) => {
-        const stripe = new THREE.Mesh(
-          new THREE.BoxGeometry(0.12, 0.03, spec.len * 0.9),
-          new THREE.MeshBasicMaterial({ color: 0xffffff })
-        );
+        const stripe = new THREE.Mesh(geo.stripe, whiteStripeMatShared);
         stripe.position.set(sx, 0.32 + chassisH + 0.02, 0.02);
         group.add(stripe);
       });
@@ -744,24 +791,24 @@
       const rim = new THREE.Mesh(rimGeo, rimMat);
       w.add(rim);
       w.position.set(wx, wy, wz);
-      w.castShadow = true;
+      w.castShadow = !IS_MOBILE;
       group.add(w);
       wheels.push(w);
     });
 
     // Headlights (front = -Z)
-    const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 0.08), headlightMat);
+    const hlL = new THREE.Mesh(geo.headlight, headlightMat);
     hlL.position.set(-spec.w * 0.32, 0.36 + chassisH * 0.5, -spec.len / 2 - 0.02);
-    const hlR = hlL.clone();
-    hlR.position.x = spec.w * 0.32;
+    const hlR = new THREE.Mesh(geo.headlight, headlightMat);
+    hlR.position.set(spec.w * 0.32, 0.36 + chassisH * 0.5, -spec.len / 2 - 0.02);
     group.add(hlL, hlR);
 
     // Taillights (rear = +Z)
     const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
-    const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.08), tailMat);
+    const tlL = new THREE.Mesh(geo.taillight, tailMat);
     tlL.position.set(-spec.w * 0.32, 0.36 + chassisH * 0.5, spec.len / 2 + 0.02);
-    const tlR = tlL.clone();
-    tlR.position.x = spec.w * 0.32;
+    const tlR = new THREE.Mesh(geo.taillight, tailMat);
+    tlR.position.set(spec.w * 0.32, 0.36 + chassisH * 0.5, spec.len / 2 + 0.02);
     group.add(tlL, tlR);
 
     if (isPlayer) {
@@ -794,7 +841,7 @@
 
       group.userData = { bodyMat, wheels, tailMat, tlL, tlR, beam, flameL, flameR };
     } else {
-      group.userData = { wheels, tailMat, tlL, tlR };
+      group.userData = { bodyMat, wheels, tailMat, tlL, tlR };
     }
 
     return group;
@@ -1674,7 +1721,8 @@
   const weatherDrops = [];
   const weatherGeo = new THREE.BoxGeometry(0.04, 0.75, 0.04);
   const weatherMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42 });
-  for (let i = 0; i < 48; i++) {
+  const weatherCount = IS_MOBILE ? 20 : 48;
+  for (let i = 0; i < weatherCount; i++) {
     const m = new THREE.Mesh(weatherGeo, weatherMat);
     m.position.set((Math.random() - 0.5) * 28, 1 + Math.random() * 14, 6 - Math.random() * 48);
     m.visible = false;
@@ -1682,10 +1730,59 @@
     weatherDrops.push({ mesh: m, spd: 16 + Math.random() * 10 });
   }
 
-  // 3D Collectible Metallic Gold Coin Geometry & Material
-  const coinGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.14, 20);
+  // Reusable Object Pools (Traffic Cars, Coins, Ramps/Pads, Sparks) -> 0 GC Stutter
+  const trafficMeshPool = new Map();
+  function acquireTrafficMesh(kind, color) {
+    let bucket = trafficMeshPool.get(kind);
+    if (bucket && bucket.length > 0) {
+      const mesh = bucket.pop();
+      if (mesh.userData && mesh.userData.bodyMat) {
+        mesh.userData.bodyMat.color.setHex(color);
+      }
+      if (mesh.userData && mesh.userData.tailMat) {
+        mesh.userData.tailMat.color.setHex(0xff2a55);
+        mesh.userData.tlL.scale.set(1, 1, 1);
+        mesh.userData.tlR.scale.set(1, 1, 1);
+      }
+      mesh.visible = true;
+      return mesh;
+    }
+    const mesh = createVehicleMesh(kind, color, false);
+    scene.add(mesh);
+    return mesh;
+  }
+
+  function releaseTrafficMesh(car) {
+    if (!car || !car.mesh) return;
+    car.mesh.visible = false;
+    let bucket = trafficMeshPool.get(car.kind);
+    if (!bucket) {
+      bucket = [];
+      trafficMeshPool.set(car.kind, bucket);
+    }
+    bucket.push(car.mesh);
+  }
+
+  // 3D Collectible Metallic Gold Coin Geometry & Pool
+  const coinGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.14, IS_MOBILE ? 14 : 20);
   coinGeo.rotateX(Math.PI / 2);
   const coinMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.16 });
+  const coinPool = [];
+  function acquireCoinMesh() {
+    if (coinPool.length > 0) {
+      const m = coinPool.pop();
+      m.visible = true;
+      return m;
+    }
+    const m = new THREE.Mesh(coinGeo, coinMat);
+    scene.add(m);
+    return m;
+  }
+  function releaseCoinMesh(mesh) {
+    if (!mesh) return;
+    mesh.visible = false;
+    coinPool.push(mesh);
+  }
 
   // ---------------------------------------------------------------------------
   // Game State
@@ -1803,6 +1900,10 @@
     });
   }
 
+  let lastMpLbKey = "";
+  let mpRadarInitialized = false;
+  const mpRadarDotMap = new Map();
+
   function renderMpLeaderboard() {
     if (!mpLeaderboardEl || !mp.active) return;
     const me = mp.players.get(mp.myId);
@@ -1814,64 +1915,85 @@
       me.x = player.x;
     }
     const list = getMpStandings();
-    mpLeaderboardEl.innerHTML = "";
-    list.forEach((p, idx) => {
-      const car = MP_CAR_FLEET[p.carIdx] || MP_CAR_FLEET[0];
-      const row = document.createElement("div");
-      row.className = `mp-lb-row${p.id === mp.myId ? " me" : ""}${!p.alive && !p.finished ? " crashed" : ""}`;
+    const lbKey = list
+      .map((p) => `${p.id}:${p.carIdx}:${p.name}:${p.coins || 0}:${p.alive ? 1 : 0}:${p.finished ? 1 : 0}`)
+      .join("|");
 
-      const nameWrap = document.createElement("span");
-      nameWrap.className = "mp-lb-name";
-      const dot = document.createElement("span");
-      dot.className = "mp-roster-dot";
-      dot.style.background = car.css;
-      nameWrap.appendChild(dot);
-      nameWrap.appendChild(document.createTextNode(`${idx + 1}. ${p.name}`));
+    if (lbKey !== lastMpLbKey) {
+      lastMpLbKey = lbKey;
+      mpLeaderboardEl.innerHTML = "";
+      list.forEach((p, idx) => {
+        const car = MP_CAR_FLEET[p.carIdx] || MP_CAR_FLEET[0];
+        const row = document.createElement("div");
+        row.className = `mp-lb-row${p.id === mp.myId ? " me" : ""}${!p.alive && !p.finished ? " crashed" : ""}`;
 
-      const stat = document.createElement("span");
-      const statusIcon = p.finished ? "🏁" : !p.alive ? "💥" : "";
-      stat.textContent = `🪙${p.coins || 0}${statusIcon}`;
+        const nameWrap = document.createElement("span");
+        nameWrap.className = "mp-lb-name";
+        const dot = document.createElement("span");
+        dot.className = "mp-roster-dot";
+        dot.style.background = car.css;
+        nameWrap.appendChild(dot);
+        nameWrap.appendChild(document.createTextNode(`${idx + 1}. ${p.name}`));
 
-      row.appendChild(nameWrap);
-      row.appendChild(stat);
-      mpLeaderboardEl.appendChild(row);
-    });
+        const stat = document.createElement("span");
+        const statusIcon = p.finished ? "🏁" : !p.alive ? "💥" : "";
+        stat.textContent = `🪙${p.coins || 0}${statusIcon}`;
 
-    const topRival = list.find((p) => p.id !== mp.myId);
-    if (topRival) {
-      hudFriendScore.textContent = `🪙 ${topRival.coins || 0}${!topRival.alive && !topRival.finished ? " 💥" : topRival.finished ? " 🏁" : ""}`;
-    } else {
-      hudFriendScore.textContent = `🪙 ${coinsCollected}`;
+        row.appendChild(nameWrap);
+        row.appendChild(stat);
+        mpLeaderboardEl.appendChild(row);
+      });
+
+      const topRival = list.find((p) => p.id !== mp.myId);
+      if (topRival) {
+        hudFriendScore.textContent = `🪙 ${topRival.coins || 0}${!topRival.alive && !topRival.finished ? " 💥" : topRival.finished ? " 🏁" : ""}`;
+      } else {
+        hudFriendScore.textContent = `🪙 ${coinsCollected}`;
+      }
     }
     renderMpRadar();
   }
 
   function renderMpRadar() {
     if (!mpRadarEl || !mp.active) return;
-    mpRadarEl.innerHTML = "";
-    const lanesWrap = document.createElement("div");
-    lanesWrap.className = "mp-radar-lanes";
-    for (let i = 0; i < LANE_COUNT; i++) {
-      const col = document.createElement("div");
-      col.className = "mp-radar-lane";
-      lanesWrap.appendChild(col);
+    if (!mpRadarInitialized) {
+      mpRadarInitialized = true;
+      mpRadarEl.innerHTML = "";
+      const lanesWrap = document.createElement("div");
+      lanesWrap.className = "mp-radar-lanes";
+      for (let i = 0; i < LANE_COUNT; i++) {
+        const col = document.createElement("div");
+        col.className = "mp-radar-lane";
+        lanesWrap.appendChild(col);
+      }
+      mpRadarEl.appendChild(lanesWrap);
     }
-    mpRadarEl.appendChild(lanesWrap);
+
+    mpRadarDotMap.forEach((dotEl, pid) => {
+      const p = mp.players.get(pid);
+      if (!p || (!p.alive && !p.finished)) {
+        dotEl.style.display = "none";
+      }
+    });
 
     mp.players.forEach((p) => {
       if (!p.alive && !p.finished) return;
       const car = MP_CAR_FLEET[p.carIdx] || MP_CAR_FLEET[0];
-      const dot = document.createElement("span");
+      let dot = mpRadarDotMap.get(p.id);
+      if (!dot) {
+        dot = document.createElement("span");
+        mpRadarEl.appendChild(dot);
+        mpRadarDotMap.set(p.id, dot);
+      }
+      dot.style.display = "";
       dot.className = `mp-radar-dot${p.id === mp.myId ? " me" : ""}`;
       dot.style.background = car.css;
       const xVal = p.id === mp.myId ? player.x : p.x;
       const normX = ((xVal + ROAD_WIDTH / 2) / ROAD_WIDTH) * 100;
       const dDiff = p.id === mp.myId ? 0 : (p.dist || 0) - distanceMeters;
-      // Clamp +/- 60m relative ahead/behind around middle (62% from top = player line)
       const pctY = Math.max(12, Math.min(88, 62 - (dDiff / 60) * 44));
       dot.style.left = `${Math.max(8, Math.min(92, normX))}%`;
       dot.style.top = `${pctY}%`;
-      mpRadarEl.appendChild(dot);
     });
   }
 
@@ -1912,10 +2034,11 @@
   function resizeRenderer() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.15 : 1.75));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // Slightly wider FOV on narrow portrait mobile screens so the 6-lane highway stays clear
-    camera.fov = w < 520 ? 74 : 64;
+    camera.fov = w < 520 ? 78 : 66;
     camera.updateProjectionMatrix();
   }
 
@@ -1949,32 +2072,74 @@
     showCallout._tid = setTimeout(() => calloutEl.classList.add("hidden"), 700);
   }
 
+  const sparkGeoShared = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+  const sparkMatCache = new Map();
+  const particlePool = [];
+  function getSparkMaterial(hex) {
+    let mat = sparkMatCache.get(hex);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 1 });
+      sparkMatCache.set(hex, mat);
+    }
+    return mat;
+  }
+
+  const featureGeos = {
+    ramp: new THREE.BoxGeometry(2.5, 0.45, 3.6),
+    rampStripe: new THREE.BoxGeometry(2.2, 0.08, 0.7),
+    pad: new THREE.BoxGeometry(2.5, 0.08, 3.4),
+    padInner: new THREE.BoxGeometry(1.7, 0.1, 2.2),
+  };
+  const featureMats = {
+    ramp: new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.45, roughness: 0.4 }),
+    rampStripe: new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+    pad: new THREE.MeshBasicMaterial({ color: 0x00e5ff }),
+    padInner: new THREE.MeshBasicMaterial({ color: 0xfde047 }),
+  };
+  const featurePool = { ramp: [], pad: [] };
+
+  function releaseFeatureMesh(f) {
+    if (!f || !f.mesh) return;
+    f.mesh.visible = false;
+    (featurePool[f.kind] || featurePool.pad).push(f.mesh);
+  }
+
+  function releaseParticleMesh(p) {
+    if (!p || !p.mesh) return;
+    p.mesh.visible = false;
+    particlePool.push(p.mesh);
+  }
+
   function clearTrafficAndParticles() {
-    for (const car of traffic) scene.remove(car.mesh);
-    for (const coin of coins) scene.remove(coin.mesh);
-    for (const f of trackFeatures) scene.remove(f.mesh);
-    for (const p of particles) scene.remove(p.mesh);
+    for (const car of traffic) releaseTrafficMesh(car);
+    for (const coin of coins) releaseCoinMesh(coin.mesh);
+    for (const f of trackFeatures) releaseFeatureMesh(f);
+    for (const p of particles) releaseParticleMesh(p);
     traffic = [];
     coins = [];
     trackFeatures = [];
     particles = [];
+    lastMpLbKey = "";
   }
 
   function spawnSparkBurst(x, y, z, colorList, count = 10) {
-    const sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-    for (let k = 0; k < count; k++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: colorList[Math.floor(Math.random() * colorList.length)],
-        transparent: true,
-        opacity: 1,
-      });
-      const m = new THREE.Mesh(sparkGeo, mat);
+    const actualCount = IS_MOBILE ? Math.min(6, count) : count;
+    for (let k = 0; k < actualCount; k++) {
+      const hex = colorList[Math.floor(Math.random() * colorList.length)];
+      const mat = getSparkMaterial(hex);
+      let m = particlePool.pop();
+      if (!m) {
+        m = new THREE.Mesh(sparkGeoShared, mat);
+        scene.add(m);
+      } else {
+        m.material = mat;
+        m.scale.set(1, 1, 1);
+        m.visible = true;
+      }
       m.position.set(x, y, z);
-      scene.add(m);
       const ang = Math.random() * Math.PI * 2;
       particles.push({
         mesh: m,
-        mat,
         vx: Math.cos(ang) * (3 + Math.random() * 5),
         vy: 2 + Math.random() * 5,
         vz: Math.sin(ang) * (3 + Math.random() * 5),
@@ -1986,40 +2151,30 @@
 
   function spawnTrackFeature(kind, laneIdx) {
     const x = getLaneCenterX(laneIdx);
-    const group = new THREE.Group();
-    if (kind === "ramp") {
-      const rampGeo = new THREE.BoxGeometry(2.5, 0.45, 3.6);
-      const rampMat = new THREE.MeshStandardMaterial({
-        color: 0xf97316,
-        emissive: 0xea580c,
-        emissiveIntensity: 0.45,
-        roughness: 0.4,
-      });
-      const ramp = new THREE.Mesh(rampGeo, rampMat);
-      ramp.rotation.x = 0.22;
-      ramp.position.y = 0.36;
-      const stripe = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 0.08, 0.7),
-        new THREE.MeshBasicMaterial({ color: 0xfef08a })
-      );
-      stripe.position.set(0, 0.65, 0.4);
-      stripe.rotation.x = 0.22;
-      group.add(ramp, stripe);
+    const bucket = featurePool[kind] || featurePool.pad;
+    let group = bucket.pop();
+    if (!group) {
+      group = new THREE.Group();
+      if (kind === "ramp") {
+        const ramp = new THREE.Mesh(featureGeos.ramp, featureMats.ramp);
+        ramp.rotation.x = 0.22;
+        ramp.position.y = 0.36;
+        const stripe = new THREE.Mesh(featureGeos.rampStripe, featureMats.rampStripe);
+        stripe.position.set(0, 0.65, 0.4);
+        stripe.rotation.x = 0.22;
+        group.add(ramp, stripe);
+      } else {
+        const pad = new THREE.Mesh(featureGeos.pad, featureMats.pad);
+        pad.position.y = 0.04;
+        const inner = new THREE.Mesh(featureGeos.padInner, featureMats.padInner);
+        inner.position.y = 0.06;
+        group.add(pad, inner);
+      }
+      scene.add(group);
     } else {
-      const pad = new THREE.Mesh(
-        new THREE.BoxGeometry(2.5, 0.08, 3.4),
-        new THREE.MeshBasicMaterial({ color: 0x00e5ff })
-      );
-      pad.position.y = 0.04;
-      const inner = new THREE.Mesh(
-        new THREE.BoxGeometry(1.7, 0.1, 2.2),
-        new THREE.MeshBasicMaterial({ color: 0xfde047 })
-      );
-      inner.position.y = 0.06;
-      group.add(pad, inner);
+      group.visible = true;
     }
     group.position.set(x, 0, SPAWN_Z);
-    scene.add(group);
     trackFeatures.push({ mesh: group, kind, lane: laneIdx, x, z: SPAWN_Z, hit: false });
   }
 
@@ -2286,31 +2441,8 @@
 
     const cx = (player.x + hitCar.x) / 2;
     const cz = hitCar.z / 2;
-    const sparkGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
     const sparkColors = [0xff3d71, 0xfbbf24, 0xf97316, 0xffffff];
-
-    for (let i = 0; i < 28; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: sparkColors[Math.floor(Math.random() * sparkColors.length)],
-        transparent: true,
-        opacity: 1,
-      });
-      const mesh = new THREE.Mesh(sparkGeo, mat);
-      mesh.position.set(cx, 0.8, cz);
-      scene.add(mesh);
-
-      const angle = Math.random() * Math.PI * 2;
-      const spd = 4 + Math.random() * 14;
-      particles.push({
-        mesh,
-        mat,
-        vx: Math.cos(angle) * spd,
-        vy: 4 + Math.random() * 10,
-        vz: Math.sin(angle) * spd,
-        life: 0.45 + Math.random() * 0.35,
-        maxLife: 0.8,
-      });
-    }
+    spawnSparkBurst(cx, 0.8, cz, sparkColors, IS_MOBILE ? 12 : 24);
   }
 
   function refreshMpGameOverView() {
@@ -2830,10 +2962,9 @@
   function spawnSyncedTraffic(items) {
     items.forEach((item) => {
       const template = VEHICLE_TYPES.find((v) => v.kind === item.kind) || VEHICLE_TYPES[0];
-      const mesh = createVehicleMesh(template.kind, item.color, false);
+      const mesh = acquireTrafficMesh(template.kind, item.color);
       const x = getLaneCenterX(item.lane);
       mesh.position.set(x, 0, SPAWN_Z);
-      scene.add(mesh);
       traffic.push({
         mesh,
         kind: template.kind,
@@ -2852,10 +2983,9 @@
   }
 
   function spawnSyncedCoin(laneIdx) {
-    const mesh = new THREE.Mesh(coinGeo, coinMat);
+    const mesh = acquireCoinMesh();
     const x = getLaneCenterX(laneIdx);
     mesh.position.set(x, 1.05, SPAWN_Z);
-    scene.add(mesh);
     coins.push({ mesh, x, z: SPAWN_Z });
   }
 
@@ -3491,10 +3621,9 @@
     chosen.forEach((laneIdx) => {
       const template = VEHICLE_TYPES[Math.floor(Math.random() * VEHICLE_TYPES.length)];
       const color = template.colors[Math.floor(Math.random() * template.colors.length)];
-      const mesh = createVehicleMesh(template.kind, color, false);
+      const mesh = acquireTrafficMesh(template.kind, color);
       const x = getLaneCenterX(laneIdx);
       mesh.position.set(x, 0, SPAWN_Z);
-      scene.add(mesh);
 
       const themeLaneBonus = selectedRoad === "neon" ? 0.25 : 0;
       traffic.push({
@@ -3577,7 +3706,7 @@
       shakeTime = Math.max(0, shakeTime - dt);
     }
 
-    // Update 3D crash particles
+    // Update 3D particles (pooled, scale fade instead of mutating shared material)
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.vy -= 22 * dt;
@@ -3587,9 +3716,10 @@
       p.mesh.rotation.x += 6 * dt;
       p.mesh.rotation.y += 6 * dt;
       p.life -= dt;
-      p.mat.opacity = Math.max(0, p.life / p.maxLife);
+      const s = Math.max(0.05, p.life / p.maxLife);
+      p.mesh.scale.set(s, s, s);
       if (p.life <= 0) {
-        scene.remove(p.mesh);
+        releaseParticleMesh(p);
         particles.splice(i, 1);
       }
     }
@@ -3657,7 +3787,7 @@
           for (const w of car.mesh.userData.wheels) w.rotation.x -= demoSpeed3D * 0.45 * dt;
         }
         if (car.z > DESPAWN_Z) {
-          scene.remove(car.mesh);
+          releaseTrafficMesh(car);
           traffic.splice(i, 1);
         }
       }
@@ -3775,8 +3905,10 @@
     const isExtreme = selectedMode === "extreme";
     const baseFov = (window.innerWidth < 520 ? 78 : 66) + (isExtreme ? 5 : 0);
     const targetFov = player.boosting ? baseFov + (isExtreme ? 10 : 7) : player.braking ? baseFov - 5 : baseFov;
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
-    camera.updateProjectionMatrix();
+    if (Math.abs(targetFov - camera.fov) > 0.05) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+      camera.updateProjectionMatrix();
+    }
 
     const extremeRumble = isExtreme && speed > 620 ? Math.min(0.06, ((speed - 620) / 500) * 0.05) : 0;
     const shakeX = (shakeTime > 0 ? (Math.random() - 0.5) * shakeTime * 1.4 : 0) + (Math.random() - 0.5) * extremeRumble;
@@ -3915,7 +4047,7 @@
         }
       }
       if (f.z > DESPAWN_Z) {
-        scene.remove(f.mesh);
+        releaseFeatureMesh(f);
         trackFeatures.splice(i, 1);
       }
     }
@@ -3957,30 +4089,13 @@
         score += pts;
         sfx.playCoin();
         showCallout(coinCombo > 1 ? `+${pts} COIN x${coinCombo}!` : `+${pts} COIN!`);
-        // Golden sparkle burst
-        const sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-        for (let k = 0; k < 8; k++) {
-          const mat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 1 });
-          const m = new THREE.Mesh(sparkGeo, mat);
-          m.position.set(coin.x, 1.0, 0);
-          scene.add(m);
-          const ang = Math.random() * Math.PI * 2;
-          particles.push({
-            mesh: m,
-            mat,
-            vx: Math.cos(ang) * 5,
-            vy: 3 + Math.random() * 5,
-            vz: Math.sin(ang) * 5,
-            life: 0.35,
-            maxLife: 0.35,
-          });
-        }
-        scene.remove(coin.mesh);
+        spawnSparkBurst(coin.x, 1.0, 0, [0xfef08a, 0xfbbf24], 8);
+        releaseCoinMesh(coin.mesh);
         coins.splice(i, 1);
         continue;
       }
       if (coin.z > DESPAWN_Z) {
-        scene.remove(coin.mesh);
+        releaseCoinMesh(coin.mesh);
         coins.splice(i, 1);
       }
     }
@@ -4178,7 +4293,7 @@
       }
 
       if (car.z > DESPAWN_Z || car.z < SPAWN_Z - 25) {
-        scene.remove(car.mesh);
+        releaseTrafficMesh(car);
         traffic.splice(i, 1);
       }
     }

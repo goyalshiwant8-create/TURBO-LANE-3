@@ -1332,6 +1332,25 @@ h2 {
   background: rgba(0, 229, 255, 0.12);
 }
 
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  .touch-btn,
+  .desktop-brake,
+  .overlay,
+  #screen-menu.overlay,
+  .mp-leaderboard,
+  .mp-radar {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .touch-btn {
+    background: rgba(15, 23, 42, 0.82);
+  }
+  .mp-leaderboard,
+  .mp-radar {
+    background: rgba(6, 10, 22, 0.86);
+  }
+}
+
 @media (max-width: 560px) {
   .mp-car-grid {
     grid-template-columns: repeat(3, 1fr);
