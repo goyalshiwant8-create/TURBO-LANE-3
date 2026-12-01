@@ -52,60 +52,123 @@
   const ROADS = {
     neon: {
       id: "neon",
-      label: "Neon Night",
-      skyTop: "#060b16",
-      skyHorizon: "#1b2842",
-      sky: 0x101829,
-      fog: 0x131d31,
-      ground: 0x1e242b,
-      shoulder: 0x262b33,
-      asphalt: 0x1e2228,
-      edgeLine: 0xf59e0b,
-      laneDash: 0xd1d5db,
-      ambientColor: 0x64748b,
-      ambientIntensity: 0.72,
-      sunColor: 0xcbd5e1,
-      sunIntensity: 0.85,
+      label: "Cyberpunk Neon",
+      skyTop: "#090418",
+      skyHorizon: "#3b0764",
+      sky: 0x1a0b3b,
+      fog: 0x160b2e,
+      fogNear: 48,
+      fogFar: 155,
+      ground: 0x0f172a,
+      shoulder: 0x1e1b4b,
+      asphalt: 0x0b1020,
+      asphaltRoughness: 0.2,
+      asphaltMetalness: 0.58,
+      edgeLine: 0x00e5ff,
+      laneDash: 0xff3d71,
+      ambientColor: 0x93c5fd,
+      ambientIntensity: 0.8,
+      sunColor: 0xf472b6,
+      sunIntensity: 0.95,
       propType: "neonPole",
       nightMode: true,
-    },
-    highway: {
-      id: "highway",
-      label: "Sunny Highway",
-      skyTop: "#2563eb",
-      skyHorizon: "#bae6fd",
-      sky: 0x93c5fd,
-      fog: 0xbfe0f7,
-      ground: 0x3b5323,
-      shoulder: 0x57534e,
-      asphalt: 0x272b30,
-      edgeLine: 0xf59e0b,
-      laneDash: 0xf1f5f9,
-      ambientColor: 0xf8fafc,
-      ambientIntensity: 0.78,
-      sunColor: 0xfff7e6,
-      sunIntensity: 1.3,
-      propType: "tree",
-      nightMode: false,
+      fxClass: "fx-rain",
     },
     desert: {
       id: "desert",
-      label: "Desert Canyon",
-      skyTop: "#0284c7",
-      skyHorizon: "#fed7aa",
+      label: "Desert Rally",
+      skyTop: "#7c2d12",
+      skyHorizon: "#fdba74",
       sky: 0xfdba74,
-      fog: 0xf3c694,
-      ground: 0xa68158,
-      shoulder: 0x78624a,
-      asphalt: 0x2b2927,
+      fog: 0xf5b982,
+      fogNear: 46,
+      fogFar: 150,
+      ground: 0xb45309,
+      shoulder: 0x92400e,
+      asphalt: 0x3b2f26,
+      asphaltRoughness: 0.92,
+      asphaltMetalness: 0.05,
       edgeLine: 0xfbbf24,
-      laneDash: 0xf3f4f6,
-      ambientColor: 0xfff1e0,
-      ambientIntensity: 0.78,
-      sunColor: 0xffe8cc,
-      sunIntensity: 1.35,
+      laneDash: 0xfef3c7,
+      ambientColor: 0xffedd5,
+      ambientIntensity: 0.85,
+      sunColor: 0xfef08a,
+      sunIntensity: 1.4,
       propType: "cactus",
       nightMode: false,
+      fxClass: "fx-dust",
+    },
+    coastal: {
+      id: "coastal",
+      label: "Coastal Karting",
+      skyTop: "#4c1d95",
+      skyHorizon: "#fb7185",
+      sky: 0xfda4af,
+      fog: 0xfecdd3,
+      fogNear: 55,
+      fogFar: 165,
+      ground: 0x22c55e,
+      shoulder: 0xfde68a,
+      asphalt: 0x334155,
+      asphaltRoughness: 0.72,
+      asphaltMetalness: 0.14,
+      edgeLine: 0xfef08a,
+      laneDash: 0xffffff,
+      ambientColor: 0xfff1f2,
+      ambientIntensity: 0.9,
+      sunColor: 0xfde047,
+      sunIntensity: 1.38,
+      propType: "palm",
+      nightMode: false,
+      fxClass: "",
+    },
+    touge: {
+      id: "touge",
+      label: "Mountain Touge",
+      skyTop: "#020617",
+      skyHorizon: "#1e293b",
+      sky: 0x0f172a,
+      fog: 0x0b1120,
+      fogNear: 26,
+      fogFar: 105,
+      ground: 0x0f1f18,
+      shoulder: 0x1e293b,
+      asphalt: 0x181c24,
+      asphaltRoughness: 0.55,
+      asphaltMetalness: 0.22,
+      edgeLine: 0xfef08a,
+      laneDash: 0xf8fafc,
+      ambientColor: 0x64748b,
+      ambientIntensity: 0.62,
+      sunColor: 0xe2e8f0,
+      sunIntensity: 0.72,
+      propType: "pine",
+      nightMode: true,
+      fxClass: "fx-touge",
+    },
+    retro: {
+      id: "retro",
+      label: "Retro Highway",
+      skyTop: "#1e1b4b",
+      skyHorizon: "#ec4899",
+      sky: 0xa855f7,
+      fog: 0x31105e,
+      fogNear: 52,
+      fogFar: 160,
+      ground: 0x120624,
+      shoulder: 0x3b0764,
+      asphalt: 0x090414,
+      asphaltRoughness: 0.68,
+      asphaltMetalness: 0.25,
+      edgeLine: 0x00e5ff,
+      laneDash: 0xfde047,
+      ambientColor: 0xf0abfc,
+      ambientIntensity: 0.82,
+      sunColor: 0xfb7185,
+      sunIntensity: 1.1,
+      propType: "retroPylon",
+      nightMode: true,
+      fxClass: "fx-retro",
     },
   };
 
@@ -146,6 +209,7 @@
   const calloutEl = document.getElementById("callout");
   const countdownEl = document.getElementById("countdown");
   const extremeVignette = document.getElementById("extreme-vignette");
+  const themeFxOverlay = document.getElementById("theme-fx-overlay");
   const mpRadarEl = document.getElementById("mp-radar");
   const mpLeaderboardEl = document.getElementById("mp-leaderboard");
 
@@ -464,6 +528,25 @@
   groundMesh.position.set(0, -0.04, -75);
   groundMesh.receiveShadow = true;
   scene.add(groundMesh);
+
+  // Retro 1990s Synthwave Grid & Coastal Ocean Plane
+  const retroGrid = new THREE.GridHelper(240, 48, 0x00e5ff, 0xec4899);
+  retroGrid.position.set(0, -0.01, -75);
+  retroGrid.visible = false;
+  scene.add(retroGrid);
+
+  const coastalOceanMat = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.22,
+    roughness: 0.18,
+    metalness: 0.65,
+  });
+  const coastalOcean = new THREE.Mesh(new THREE.PlaneGeometry(110, 240), coastalOceanMat);
+  coastalOcean.rotation.x = -Math.PI / 2;
+  coastalOcean.position.set(ROAD_WIDTH / 2 + 58, -0.015, -75);
+  coastalOcean.visible = false;
+  scene.add(coastalOcean);
 
   const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x262b33, map: terrainTex, roughness: 0.92, metalness: 0.04 });
   const shoulderMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 3.2, 240), shoulderMat);
@@ -863,19 +946,45 @@
           );
           lamp.position.y = 4.2;
           obj.add(pole, lamp);
-        } else if (propType === "tree") {
+        } else if (propType === "palm") {
           const trunk = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.22, 0.3, 1.8, 8),
-            new THREE.MeshLambertMaterial({ color: 0x78350f })
+            new THREE.CylinderGeometry(0.18, 0.28, 4.2, 8),
+            new THREE.MeshLambertMaterial({ color: 0x92400e })
           );
-          trunk.position.y = 0.9;
+          trunk.position.y = 2.1;
+          const frondMat = new THREE.MeshLambertMaterial({ color: 0x16a34a });
+          for (let f = 0; f < 4; f++) {
+            const frond = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.55), frondMat);
+            frond.position.y = 4.25;
+            frond.rotation.y = (f * Math.PI) / 2 + 0.35;
+            frond.rotation.z = 0.22;
+            obj.add(frond);
+          }
+          obj.add(trunk);
+        } else if (propType === "pine") {
+          const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.2, 0.28, 1.6, 8),
+            new THREE.MeshLambertMaterial({ color: 0x451a03 })
+          );
+          trunk.position.y = 0.8;
           const leaves = new THREE.Mesh(
-            new THREE.ConeGeometry(1.3, 3.2, 8),
-            new THREE.MeshLambertMaterial({ color: 0x15803d })
+            new THREE.ConeGeometry(1.35, 3.6, 8),
+            new THREE.MeshLambertMaterial({ color: 0x064e3b })
           );
           leaves.position.y = 3.1;
-          leaves.castShadow = true;
           obj.add(trunk, leaves);
+        } else if (propType === "retroPylon") {
+          const arch = new THREE.Mesh(
+            new THREE.BoxGeometry(0.24, 4.4, 0.24),
+            new THREE.MeshBasicMaterial({ color: side < 0 ? 0x00e5ff : 0xec4899 })
+          );
+          arch.position.y = 2.2;
+          const cap = new THREE.Mesh(
+            new THREE.BoxGeometry(0.8, 0.22, 0.28),
+            new THREE.MeshBasicMaterial({ color: 0xfde047 })
+          );
+          cap.position.y = 4.4;
+          obj.add(arch, cap);
         } else {
           const cactusMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
           const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 2.8, 8), cactusMat);
@@ -1229,17 +1338,20 @@
     planeDir = 1;
     sceneryDistanceAcc = 0;
 
-    const nightMode = roadId === "neon";
+    const nightMode = roadId === "neon" || roadId === "touge" || roadId === "retro";
     const desertMode = roadId === "desert";
 
     // Roadside Buildings + Nature Clusters outside 6-lane highway
     for (let i = 0; i < 12; i++) {
       const z = 12 - i * 16;
       [-1, 1].forEach((side, sIdx) => {
-        const bldg = createBuildingMesh(nightMode, desertMode, i + sIdx);
-        bldg.position.set(side * (ROAD_WIDTH / 2 + 8.5 + (i % 2) * 3.5), 0, z);
-        worldGroup.add(bldg);
-        worldLoopers.push({ obj: bldg, span: 12 * 16, kind: "building", side });
+        // Keep right side open ocean in Coastal Karting & keep Mountain Touge pure wilderness
+        if (roadId !== "touge" && !(roadId === "coastal" && side === 1)) {
+          const bldg = createBuildingMesh(nightMode, desertMode, i + sIdx);
+          bldg.position.set(side * (ROAD_WIDTH / 2 + 8.5 + (i % 2) * 3.5), 0, z);
+          worldGroup.add(bldg);
+          worldLoopers.push({ obj: bldg, span: 12 * 16, kind: "building", side });
+        }
 
         const nat = createNatureCluster(roadId, i + sIdx);
         nat.position.set(side * (ROAD_WIDTH / 2 + 3.8 + (i % 3) * 1.4), 0, z - 8);
@@ -1385,27 +1497,39 @@
     for (let i = 0; i < count; i++) {
       const x = -85 + i * 11.5 + (Math.random() - 0.5) * 3;
       if (Math.abs(x) < 12) continue;
-      if (roadId === "neon") {
+      if (roadId === "neon" || roadId === "retro") {
         const h = 14 + Math.random() * 24;
         const b = new THREE.Mesh(
           new THREE.BoxGeometry(6 + Math.random() * 3, h, 6),
-          new THREE.MeshStandardMaterial({ color: 0x334155, map: buildingNightTex, fog: false })
+          new THREE.MeshStandardMaterial({
+            color: roadId === "retro" ? 0x3b0764 : 0x334155,
+            map: buildingNightTex,
+            fog: false,
+          })
         );
         b.position.set(x, h / 2 - 2, -162 - Math.random() * 12);
         skylineGroup.add(b);
-      } else if (roadId === "highway") {
+      } else if (roadId === "coastal") {
         const hill = new THREE.Mesh(
           new THREE.SphereGeometry(14 + Math.random() * 6, 10, 8),
-          new THREE.MeshLambertMaterial({ color: 0x2f4820, fog: false })
+          new THREE.MeshLambertMaterial({ color: 0x16a34a, fog: false })
         );
         hill.scale.set(1.3, 0.7, 0.8);
-        hill.position.set(x, 1, -158 - Math.random() * 10);
+        hill.position.set(x < 0 ? x : Math.min(x, -16), 1, -158 - Math.random() * 10);
         skylineGroup.add(hill);
+      } else if (roadId === "touge") {
+        const peakH = 18 + Math.random() * 16;
+        const peak = new THREE.Mesh(
+          new THREE.ConeGeometry(9 + Math.random() * 4, peakH, 6),
+          new THREE.MeshLambertMaterial({ color: 0x0f172a, fog: false })
+        );
+        peak.position.set(x, peakH / 2 - 2, -152 - Math.random() * 12);
+        skylineGroup.add(peak);
       } else {
         const mesaH = 10 + Math.random() * 12;
         const mesa = new THREE.Mesh(
           new THREE.CylinderGeometry(5 + Math.random() * 3, 9 + Math.random() * 4, mesaH, 7),
-          new THREE.MeshLambertMaterial({ color: 0x8c5a3c, fog: false })
+          new THREE.MeshLambertMaterial({ color: 0x9a3412, fog: false })
         );
         mesa.position.set(x, mesaH / 2 - 1, -158 - Math.random() * 10);
         skylineGroup.add(mesa);
@@ -1413,15 +1537,33 @@
     }
   }
 
+  function applyThemeOverlay(roadId, isActive) {
+    if (!themeFxOverlay) return;
+    const road = ROADS[roadId] || ROADS.neon;
+    themeFxOverlay.className = "theme-fx-overlay";
+    if (!isActive || !road.fxClass) {
+      themeFxOverlay.classList.add("hidden");
+    } else {
+      themeFxOverlay.classList.add(road.fxClass);
+    }
+  }
+
   function applyRoadTheme(roadId) {
-    const road = ROADS[roadId];
+    const road = ROADS[roadId] || ROADS.neon;
+    selectedRoad = road.id;
     scene.background = createSkyTexture(road.skyTop, road.skyHorizon);
-    scene.fog = new THREE.Fog(road.fog, 50, 155);
+    scene.fog = new THREE.Fog(road.fog, road.fogNear || 50, road.fogFar || 155);
     groundMat.color.setHex(road.ground);
     shoulderMat.color.setHex(road.shoulder);
     asphaltMat.color.setHex(road.asphalt);
+    asphaltMat.roughness = road.asphaltRoughness ?? 0.85;
+    asphaltMat.metalness = road.asphaltMetalness ?? 0.1;
+    asphaltMat.needsUpdate = true;
     edgeLineMat.color.setHex(road.edgeLine);
     laneDashMat.color.setHex(road.laneDash);
+
+    retroGrid.visible = road.id === "retro";
+    coastalOcean.visible = road.id === "coastal";
 
     hemiLight.color.setHex(road.sky);
     hemiLight.groundColor.setHex(road.ground);
@@ -1432,13 +1574,26 @@
 
     if (playerMesh.userData.beam) {
       playerMesh.userData.beam.visible = road.nightMode;
+      playerMesh.userData.beam.material.opacity = road.id === "touge" ? 0.3 : 0.18;
+      playerMesh.userData.beam.scale.set(
+        road.id === "touge" ? 1.25 : 1.0,
+        road.id === "touge" ? 1.35 : 1.0,
+        road.id === "touge" ? 1.45 : 1.0
+      );
     }
+    weatherDrops.forEach((wd) => {
+      wd.mesh.visible = road.id === "neon" || road.id === "desert";
+    });
+    weatherMat.color.setHex(road.id === "desert" ? 0xfdba74 : 0x7dd3fc);
+    weatherMat.opacity = road.id === "desert" ? 0.35 : 0.45;
+    applyThemeOverlay(road.id, state === "playing");
+
     horizonMat.map = createSunGlowTexture(road.nightMode);
     horizonMat.needsUpdate = true;
     horizonDisc.position.set(road.nightMode ? -24 : 26, road.nightMode ? 32 : 28, -172);
     buildRoadProps(road.propType);
-    buildSkyline(roadId);
-    buildRealWorldScenery(roadId);
+    buildSkyline(road.id);
+    buildRealWorldScenery(road.id);
   }
 
   // Atmospheric Sun / Moon Soft Halo
@@ -1512,6 +1667,18 @@
     speedStreaks.push({ mesh: s, phase: Math.random() * Math.PI * 2, baseX: s.position.x, baseY: s.position.y });
   }
 
+  // Weather FX Pool (Cyberpunk Rain Streaks / Desert Canyon Dust Motes)
+  const weatherDrops = [];
+  const weatherGeo = new THREE.BoxGeometry(0.04, 0.75, 0.04);
+  const weatherMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42 });
+  for (let i = 0; i < 48; i++) {
+    const m = new THREE.Mesh(weatherGeo, weatherMat);
+    m.position.set((Math.random() - 0.5) * 28, 1 + Math.random() * 14, 6 - Math.random() * 48);
+    m.visible = false;
+    scene.add(m);
+    weatherDrops.push({ mesh: m, spd: 16 + Math.random() * 10 });
+  }
+
   // 3D Collectible Metallic Gold Coin Geometry & Material
   const coinGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.14, 20);
   coinGeo.rotateX(Math.PI / 2);
@@ -1532,6 +1699,12 @@
     tilt: 0,
     boosting: false,
     braking: false,
+    jumpY: 0,
+    jumpVy: 0,
+    driftBoostTimer: 0,
+    padBoostTimer: 0,
+    driftSteerCount: 0,
+    driftWindowTimer: 0,
   };
 
   let speed = 0;
@@ -1545,11 +1718,15 @@
 
   let traffic = [];
   let coins = [];
+  let trackFeatures = [];
   let particles = [];
   let coinTimer = 0;
+  let featureTimer = 2.6;
   let coinsCollected = 0;
   let coinCombo = 0;
   let comboTimer = 0;
+  let nearMissChain = 0;
+  let nearMissChainTimer = 0;
   let level = 1;
   let nextLevelDist = 500;
   let lastFrameTime = 0;
@@ -1772,10 +1949,75 @@
   function clearTrafficAndParticles() {
     for (const car of traffic) scene.remove(car.mesh);
     for (const coin of coins) scene.remove(coin.mesh);
+    for (const f of trackFeatures) scene.remove(f.mesh);
     for (const p of particles) scene.remove(p.mesh);
     traffic = [];
     coins = [];
+    trackFeatures = [];
     particles = [];
+  }
+
+  function spawnSparkBurst(x, y, z, colorList, count = 10) {
+    const sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+    for (let k = 0; k < count; k++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorList[Math.floor(Math.random() * colorList.length)],
+        transparent: true,
+        opacity: 1,
+      });
+      const m = new THREE.Mesh(sparkGeo, mat);
+      m.position.set(x, y, z);
+      scene.add(m);
+      const ang = Math.random() * Math.PI * 2;
+      particles.push({
+        mesh: m,
+        mat,
+        vx: Math.cos(ang) * (3 + Math.random() * 5),
+        vy: 2 + Math.random() * 5,
+        vz: Math.sin(ang) * (3 + Math.random() * 5),
+        life: 0.35 + Math.random() * 0.2,
+        maxLife: 0.55,
+      });
+    }
+  }
+
+  function spawnTrackFeature(kind, laneIdx) {
+    const x = getLaneCenterX(laneIdx);
+    const group = new THREE.Group();
+    if (kind === "ramp") {
+      const rampGeo = new THREE.BoxGeometry(2.5, 0.45, 3.6);
+      const rampMat = new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0xea580c,
+        emissiveIntensity: 0.45,
+        roughness: 0.4,
+      });
+      const ramp = new THREE.Mesh(rampGeo, rampMat);
+      ramp.rotation.x = 0.22;
+      ramp.position.y = 0.36;
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.08, 0.7),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      stripe.position.set(0, 0.65, 0.4);
+      stripe.rotation.x = 0.22;
+      group.add(ramp, stripe);
+    } else {
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(2.5, 0.08, 3.4),
+        new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+      );
+      pad.position.y = 0.04;
+      const inner = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7, 0.1, 2.2),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      inner.position.y = 0.06;
+      group.add(pad, inner);
+    }
+    group.position.set(x, 0, SPAWN_Z);
+    scene.add(group);
+    trackFeatures.push({ mesh: group, kind, lane: laneIdx, x, z: SPAWN_Z, hit: false });
   }
 
   // ---------------------------------------------------------------------------
@@ -1910,14 +2152,24 @@
     elapsedTime = 0;
     spawnTimer = 0.45;
     coinTimer = 0.7;
+    featureTimer = 2.4;
     coinsCollected = 0;
     coinCombo = 0;
     comboTimer = 0;
+    nearMissChain = 0;
+    nearMissChainTimer = 0;
+    player.jumpY = 0;
+    player.jumpVy = 0;
+    player.driftBoostTimer = 0;
+    player.padBoostTimer = 0;
+    player.driftSteerCount = 0;
+    player.driftWindowTimer = 0;
     hudCoins.textContent = "🪙 0";
     level = 1;
     nextLevelDist = 500;
     crashTimer = 0;
     shakeTime = 0;
+    applyThemeOverlay(selectedRoad, true);
 
     hudModeBadge.textContent = mode.label.toUpperCase();
     hudModeBadge.className = `badge ${mode.badgeClass}`.trim();
@@ -1967,6 +2219,7 @@
     touchBrake.classList.add("hidden");
     desktopBrakeBtn.classList.add("hidden");
     if (extremeVignette) extremeVignette.classList.add("hidden");
+    applyThemeOverlay(selectedRoad, false);
     screenPause.classList.add("hidden");
     screenGameover.classList.add("hidden");
     screenMenu.classList.remove("hidden");
@@ -2164,8 +2417,36 @@
     const nextLane = Math.max(0, Math.min(LANE_COUNT - 1, player.lane + dir));
     if (nextLane !== player.lane) {
       player.lane = nextLane;
-      player.tilt = -dir * 0.16;
+      player.tilt = -dir * (selectedRoad === "desert" ? 0.22 : 0.16);
       sfx.playSteer();
+
+      // Theme-specific steering mechanics
+      if (selectedRoad === "neon" || selectedRoad === "touge") {
+        player.driftSteerCount = player.driftWindowTimer > 0 ? player.driftSteerCount + 1 : 1;
+        player.driftWindowTimer = 1.25;
+        if (player.driftSteerCount >= 2) {
+          player.driftSteerCount = 0;
+          if (selectedRoad === "neon") {
+            player.driftBoostTimer = 1.35;
+            score += Math.round(75 * MODES[selectedMode].scoreMult);
+            spawnSparkBurst(player.x, 0.35, 1.4, [0x00e5ff, 0xff3d71, 0xffffff], 10);
+            showCallout("⚡ DRIFT BOOST!");
+          } else if (speed > 200) {
+            score += Math.round(85 * MODES[selectedMode].scoreMult);
+            spawnSparkBurst(player.x, 0.3, 1.5, [0xfef08a, 0x38bdf8], 8);
+            showCallout("🏔️ TOUGE DRIFT +85!");
+          }
+        }
+      } else if (selectedRoad === "desert") {
+        spawnSparkBurst(player.x, 0.2, 1.5, [0xfdba74, 0xd97706], 6);
+      }
+    } else if (selectedRoad === "touge" && (player.lane === 0 || player.lane === LANE_COUNT - 1)) {
+      // Midnight Mountain Touge: Guardrail Scrape Sparks along outer steel barriers
+      const railX = player.lane === 0 ? -ROAD_WIDTH / 2 - 0.5 : ROAD_WIDTH / 2 + 0.5;
+      spawnSparkBurst(railX, 0.55, 0.4, [0xfef08a, 0xf97316, 0xffffff], 14);
+      score += Math.round(60 * MODES[selectedMode].scoreMult);
+      shakeTime = 0.12;
+      showCallout("⚡ RAIL SCRAPE +60!");
     }
   }
 
@@ -2706,6 +2987,8 @@
       if (state === "playing") spawnSyncedTraffic(data.items || []);
     } else if (data.type === "coin" && !mp.isHost) {
       if (state === "playing") spawnSyncedCoin(data.lane);
+    } else if (data.type === "feature" && !mp.isHost) {
+      if (state === "playing") spawnTrackFeature(data.kind, data.lane);
     } else if (data.type === "clock" && !mp.isHost) {
       if (state === "playing" && typeof data.clock === "number" && Math.abs(elapsedTime - data.clock) > 0.45) {
         elapsedTime = data.clock;
@@ -3209,6 +3492,7 @@
       mesh.position.set(x, 0, SPAWN_Z);
       scene.add(mesh);
 
+      const themeLaneBonus = selectedRoad === "neon" ? 0.25 : 0;
       traffic.push({
         mesh,
         kind: template.kind,
@@ -3219,7 +3503,7 @@
         w: template.w,
         len: template.len,
         speedFactor: template.speedFactor,
-        canLaneChange: Math.random() < mode.laneChangeChance,
+        canLaneChange: Math.random() < Math.min(0.85, mode.laneChangeChance + themeLaneBonus),
         changedLane: false,
         nearMissed: false,
       });
@@ -3320,6 +3604,19 @@
       return;
     }
 
+    // Update weather drops (Cyberpunk Neon Rain / Desert Canyon Dust)
+    if (selectedRoad === "neon" || selectedRoad === "desert") {
+      const isDesert = selectedRoad === "desert";
+      for (const wd of weatherDrops) {
+        wd.mesh.position.y -= (isDesert ? 1.5 : wd.spd) * dt;
+        wd.mesh.position.x += (isDesert ? 4.5 : -1.5) * dt;
+        wd.mesh.position.z += (state === "playing" ? 28 : 14) * dt;
+        if (wd.mesh.position.y < 0.2 || wd.mesh.position.z > 10) {
+          wd.mesh.position.set((Math.random() - 0.5) * 28, isDesert ? 1.5 + Math.random() * 5 : 10 + Math.random() * 6, 4 - Math.random() * 44);
+        }
+      }
+    }
+
     // Live 3D Attract-Mode Demo Race on Menu
     if (state === "menu") {
       const demoSpeed3D = 26;
@@ -3397,29 +3694,52 @@
     if (state !== "playing") return;
 
     elapsedTime += dt;
+    if (player.driftWindowTimer > 0) player.driftWindowTimer = Math.max(0, player.driftWindowTimer - dt);
+    if (player.driftBoostTimer > 0) player.driftBoostTimer = Math.max(0, player.driftBoostTimer - dt);
+    if (player.padBoostTimer > 0) player.padBoostTimer = Math.max(0, player.padBoostTimer - dt);
+    if (nearMissChainTimer > 0) {
+      nearMissChainTimer = Math.max(0, nearMissChainTimer - dt);
+      if (nearMissChainTimer <= 0) nearMissChain = 0;
+    }
 
-    // Speed progression + nitro boost / gradual extreme-mode brake
-    const baseTarget = Math.min(mode.maxSpeed, mode.baseSpeed + elapsedTime * mode.accelPerSec);
+    // Speed progression + nitro boost / theme drift & turbo pad boost / extreme-mode brake
+    const themeAccelMult = selectedRoad === "retro" ? 1.18 : 1;
+    const baseTarget = Math.min(mode.maxSpeed * (selectedRoad === "retro" ? 1.08 : 1), mode.baseSpeed + elapsedTime * mode.accelPerSec * themeAccelMult);
+    const hasThemeBoost = player.driftBoostTimer > 0 || player.padBoostTimer > 0;
     if (player.braking) {
       const brakeDecel = 380; // Gradually brings car from ~200 km/h to 0 km/h over ~1.9s
       speed = Math.max(0, speed - brakeDecel * dt);
     } else {
-      const activeSpeed = player.boosting ? baseTarget * 1.32 : baseTarget;
+      const boostFactor = player.boosting && hasThemeBoost ? 1.42 : player.boosting || hasThemeBoost ? 1.32 : 1;
+      const activeSpeed = baseTarget * boostFactor;
       const accelLerp = speed < baseTarget * 0.8 ? 3.2 : 5.5;
       speed += (activeSpeed - speed) * Math.min(1, dt * accelLerp);
     }
     const speed3D = speed * SPEED_TO_3D;
 
-    // Smooth player lane interpolation, suspension bounce & 3D tilt
+    // Smooth player lane interpolation, jump ramp physics, suspension bounce & 3D tilt
     const targetX = getLaneCenterX(player.lane);
-    player.x += (targetX - player.x) * Math.min(1, dt * 15);
+    const steerResponsiveness = selectedRoad === "coastal" ? 20 : selectedRoad === "desert" ? 13 : 15;
+    player.x += (targetX - player.x) * Math.min(1, dt * steerResponsiveness);
     player.tilt += (0 - player.tilt) * Math.min(1, dt * 10);
     playerMesh.position.x = player.x;
-    const bounceAmp = Math.min(1, speed / 140) * 0.025;
-    playerMesh.position.y = Math.sin(elapsedTime * 28) * bounceAmp;
+    if (player.jumpY > 0 || player.jumpVy > 0) {
+      player.jumpVy -= 26 * dt;
+      player.jumpY += player.jumpVy * dt;
+      if (player.jumpY <= 0) {
+        player.jumpY = 0;
+        player.jumpVy = 0;
+        if (selectedRoad === "desert") {
+          spawnSparkBurst(player.x, 0.25, 1.0, [0xfdba74, 0xd97706], 8);
+        }
+      }
+    }
+    const bounceMult = selectedRoad === "desert" ? 2.4 : 1;
+    const bounceAmp = Math.min(1, speed / 140) * 0.025 * bounceMult;
+    playerMesh.position.y = player.jumpY + Math.sin(elapsedTime * (selectedRoad === "desert" ? 34 : 28)) * bounceAmp;
     playerMesh.rotation.z = player.tilt;
     playerMesh.rotation.y = player.tilt * 0.45;
-    const targetPitch = player.boosting ? 0.04 : player.braking ? -0.05 : 0;
+    const targetPitch = player.jumpY > 0.1 ? Math.max(-0.2, Math.min(0.24, player.jumpVy * 0.02)) : player.boosting || hasThemeBoost ? 0.04 : player.braking ? -0.05 : 0;
     playerMesh.rotation.x += (targetPitch - playerMesh.rotation.x) * Math.min(1, dt * 10);
 
     // Spin player wheels & animate brake lights / nitro flames
@@ -3432,7 +3752,7 @@
       const scale = player.braking ? 1.45 : 1;
       ud.tlL.scale.set(scale, scale, 1);
       ud.tlR.scale.set(scale, scale, 1);
-      const showFlames = player.boosting && !player.braking;
+      const showFlames = (player.boosting || hasThemeBoost) && !player.braking;
       ud.flameL.visible = showFlames;
       ud.flameR.visible = showFlames;
       if (showFlames) {
@@ -3537,7 +3857,58 @@
       level += 1;
       nextLevelDist += 500;
       sfx.playLevelUp();
-      showCallout(`🏁 LEVEL ${level} — HYPER DRIVE!`);
+      if (selectedRoad === "coastal") {
+        const lapNum = Math.min(3, level - 1);
+        score += Math.round(250 * mode.scoreMult);
+        showCallout(lapNum <= 3 ? `🏁 GP LAP ${lapNum}/3 CHECKPOINT +250!` : `🏆 GRAND PRIX BONUS +250!`);
+      } else {
+        showCallout(`🏁 LEVEL ${level} — HYPER DRIVE!`);
+      }
+    }
+
+    // Theme Track Features (Desert Jump Ramps & Coastal Turbo Boost Pads)
+    if ((selectedRoad === "desert" || selectedRoad === "coastal") && (!mp.active || mp.isHost)) {
+      featureTimer -= dt;
+      if (featureTimer <= 0) {
+        featureTimer = selectedRoad === "desert" ? 2.6 + Math.random() * 1.4 : 2.1 + Math.random() * 1.2;
+        const openFeatLanes = ALL_LANES.filter(
+          (l) => !traffic.some((c) => (c.lane === l || c.targetLane === l) && c.z < SPAWN_Z + 18)
+        );
+        if (openFeatLanes.length > 0) {
+          const laneIdx = openFeatLanes[Math.floor(Math.random() * openFeatLanes.length)];
+          const featKind = selectedRoad === "desert" ? "ramp" : "pad";
+          spawnTrackFeature(featKind, laneIdx);
+          if (mp.active && mp.isHost) {
+            sendMp({ type: "feature", kind: featKind, lane: laneIdx });
+          }
+        }
+      }
+    }
+    for (let i = trackFeatures.length - 1; i >= 0; i--) {
+      const f = trackFeatures[i];
+      f.z += speed3D * dt;
+      f.mesh.position.z = f.z;
+      if (!f.hit && Math.abs(player.x - f.x) < 1.7 && Math.abs(f.z) < 2.2) {
+        f.hit = true;
+        if (f.kind === "ramp") {
+          player.jumpVy = 11.5;
+          player.jumpY = Math.max(player.jumpY, 0.25);
+          score += Math.round(150 * mode.scoreMult);
+          sfx.playLevelUp();
+          spawnSparkBurst(player.x, 0.5, 0, [0xf97316, 0xfef08a], 10);
+          showCallout("🚀 AIR JUMP +150!");
+        } else {
+          player.padBoostTimer = 1.6;
+          score += Math.round(100 * mode.scoreMult);
+          sfx.playCoin();
+          spawnSparkBurst(player.x, 0.4, 0, [0x00e5ff, 0xfde047], 10);
+          showCallout("⚡ TURBO PAD +100!");
+        }
+      }
+      if (f.z > DESPAWN_Z) {
+        scene.remove(f.mesh);
+        trackFeatures.splice(i, 1);
+      }
     }
 
     // Collectible 3D Turbo Coins
@@ -3610,9 +3981,10 @@
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         spawnTraffic();
+        const retroDensity = selectedRoad === "retro" ? 0.78 : 1;
         const dynamicInterval = Math.max(
-          mode.minSpawnInterval,
-          mode.spawnInterval - elapsedTime * mode.spawnRampPerSec
+          mode.minSpawnInterval * retroDensity,
+          (mode.spawnInterval - elapsedTime * mode.spawnRampPerSec) * retroDensity
         );
         spawnTimer = dynamicInterval * (0.82 + Math.random() * 0.36);
       }
@@ -3770,8 +4142,9 @@
         }
       }
 
-      // Collision check (any hit = instant fail)
+      // Collision check (jumping high over cars on a Desert Rally ramp avoids crash!)
       if (
+        player.jumpY < 0.9 &&
         Math.abs(player.x - car.x) < (player.w + car.w) * 0.42 &&
         Math.abs(car.z) < (player.len + car.len) * 0.42
       ) {
@@ -3779,13 +4152,20 @@
         return;
       }
 
-      // Near-miss bonus
+      // Near-miss bonus (Retro Highway stacks up to x5 near-miss score multiplier!)
       if (!car.nearMissed && car.z > 2.2 && car.z < 5.5 && Math.abs(car.x - player.x) < LANE_WIDTH * 1.15) {
         car.nearMissed = true;
         nearMisses += 1;
-        score += 50 * mode.scoreMult;
+        let nmMult = 1;
+        if (selectedRoad === "retro") {
+          nearMissChain = Math.min(5, nearMissChain + 1);
+          nearMissChainTimer = 4.0;
+          nmMult = nearMissChain;
+        }
+        const pts = Math.round(50 * mode.scoreMult * nmMult);
+        score += pts;
         sfx.playNearMiss();
-        showCallout(`+${Math.round(50 * mode.scoreMult)} NEAR MISS!`);
+        showCallout(nmMult > 1 ? `+${pts} NEAR MISS x${nmMult}!` : `+${pts} NEAR MISS!`);
       }
 
       if (car.z > DESPAWN_Z || car.z < SPAWN_Z - 25) {

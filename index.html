@@ -61,6 +61,9 @@
       <!-- Extreme Hard Redline Edge Vignette -->
       <div id="extreme-vignette" class="extreme-vignette hidden"></div>
 
+      <!-- Theme Lens / Atmosphere FX Overlay (Rain / Dust / Retro Scanlines) -->
+      <div id="theme-fx-overlay" class="theme-fx-overlay hidden"></div>
+
       <!-- Live 6-Lane Friend Radar -->
       <div id="mp-radar" class="mp-radar hidden" aria-label="6-Lane Friend Positions"></div>
 
@@ -117,22 +120,32 @@
         </div>
 
         <div class="selector-block">
-          <h2>2. Select Road</h2>
-          <div class="option-grid" id="road-options" role="radiogroup" aria-label="Road Track">
+          <h2>2. Select Race Theme (Visuals + Special Mechanics)</h2>
+          <div class="option-grid theme-grid" id="road-options" role="radiogroup" aria-label="Race Theme">
             <button type="button" class="option-card active" data-road="neon">
               <span class="opt-swatch swatch-neon"></span>
-              <span class="opt-title">Neon Night</span>
-              <span class="opt-desc">Cyber freeway</span>
-            </button>
-            <button type="button" class="option-card" data-road="highway">
-              <span class="opt-swatch swatch-highway"></span>
-              <span class="opt-title">Sunny Highway</span>
-              <span class="opt-desc">Coastal express</span>
+              <span class="opt-title">Cyberpunk Neon</span>
+              <span class="opt-desc">Wet rain • Drift boost</span>
             </button>
             <button type="button" class="option-card" data-road="desert">
               <span class="opt-swatch swatch-desert"></span>
-              <span class="opt-title">Desert Canyon</span>
-              <span class="opt-desc">Red rock route</span>
+              <span class="opt-title">Desert Rally</span>
+              <span class="opt-desc">Jump ramps • Dust bounce</span>
+            </button>
+            <button type="button" class="option-card" data-road="coastal">
+              <span class="opt-swatch swatch-coastal"></span>
+              <span class="opt-title">Coastal Karting</span>
+              <span class="opt-desc">Boost pads • 3-Lap GP</span>
+            </button>
+            <button type="button" class="option-card" data-road="touge">
+              <span class="opt-swatch swatch-touge"></span>
+              <span class="opt-title">Mountain Touge</span>
+              <span class="opt-desc">Night fog • Rail sparks</span>
+            </button>
+            <button type="button" class="option-card" data-road="retro">
+              <span class="opt-swatch swatch-retro"></span>
+              <span class="opt-title">Retro Highway</span>
+              <span class="opt-desc">90s grid • Near-miss x5</span>
             </button>
           </div>
         </div>
@@ -250,11 +263,13 @@
               </select>
             </div>
             <div class="form-field">
-              <label for="fb-road">Road</label>
+              <label for="fb-road">Theme</label>
               <select id="fb-road" name="road">
-                <option value="Neon Night">Neon Night</option>
-                <option value="Sunny Highway">Sunny Highway</option>
-                <option value="Desert Canyon">Desert Canyon</option>
+                <option value="Cyberpunk Neon">Cyberpunk Neon Night</option>
+                <option value="Desert Rally">Desert Canyon Rally</option>
+                <option value="Coastal Karting">Coastal Sunset Karting</option>
+                <option value="Mountain Touge">Midnight Mountain Touge</option>
+                <option value="Retro Highway">Retro Highway Dodger</option>
               </select>
             </div>
           </div>
